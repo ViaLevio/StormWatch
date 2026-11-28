@@ -1,9 +1,20 @@
 # StormWatch
 
-StormWatch is an iOS-first weather map for Bulgaria and surrounding Europe. Phase 0
-established the backend, mobile and admin scaffolds, shared contracts, and provider
-feasibility checks. The backend now serves the v1 weather API from synthetic fixtures.
-`/health` reports liveness and `/ready` checks that the fixture services loaded.
+StormWatch is a staged road-weather and hazard-awareness platform for Bulgaria and
+surrounding Europe. It is the current application foundation for the broader Vialevio
+vision: help drivers understand weather-related road risk before departure and receive
+timely warnings about hazards ahead during a trip.
+
+Phase 0 established the backend, web, mobile and admin scaffolds, shared contracts,
+and provider feasibility checks. The backend currently serves the v1 weather API from
+synthetic Sofia-area fixtures. `/health` reports liveness and `/ready` checks that the
+fixture services loaded.
+
+> [!IMPORTANT]
+> StormWatch is being delivered in stages. The repository currently contains a working
+> browser weather-map prototype and platform foundations. Route comparison, road-segment
+> risk assessment, trip monitoring and sudden-queue alerts describe planned stages and
+> must not be presented as production capabilities yet.
 
 | Directory | Contents |
 | --- | --- |
@@ -14,6 +25,103 @@ feasibility checks. The backend now serves the v1 weather API from synthetic fix
 | `contracts` | OpenAPI 3.1, standalone JSON Schemas and synthetic payloads |
 | `infrastructure` | Local Compose with backend, PostGIS and Redis |
 | `docs` | Architecture, provider evidence and workstream handoffs |
+
+## Product functionality
+
+### Available now
+
+- An interactive browser map centered on Sofia, Bulgaria, with click-to-select and browser
+  geolocation controls.
+- Current conditions and time-based forecasts for a selected location, including
+  precipitation and visibility where the source provides them.
+- Separate hazard and official-warning layers with event status, severity, validity,
+  source attribution and detail views.
+- Radar and satellite layer controls for browsing dated imagery frames. The bundled
+  fixture catalog contains placeholder imagery; compatible live raster tiles can be
+  displayed when API mode supplies them.
+- Clear degraded states for stale, partial, unavailable or out-of-coverage data, and
+  visible labeling of sample data.
+- Backend contracts and persistence for device registration, consented current-location
+  storage, alert preferences, provider status, weather observations, forecasts, hazards,
+  warnings and imagery metadata.
+- SwiftUI iOS and React admin foundations. Their end-user and operational workflows are
+  not complete yet.
+
+The default experience is a demonstration backed by synthetic Sofia-area data. Live
+weather-provider ingestion, nationwide coverage and operational alerts are not yet
+available.
+
+### Target driver experience
+
+| Situation | Planned application behavior | Driver outcome |
+| --- | --- | --- |
+| Before departure | Compare candidate routes using the forecast for the expected time of passage, active restrictions and relevant historical context. | See affected road segments, the reason for the risk, a suitable alternative when available and the estimated travel-time difference. |
+| During a trip | Check the route ahead for forecast or confirmed reduced visibility and other supported hazards. | Receive a directional alert before reaching the affected segment. |
+| When a sudden queue forms | Detect a sustained, unusual slowdown and estimate where approaching traffic will encounter the back of the queue. | Receive a possible-queue warning before reaching the slowdown. |
+
+### Staged delivery roadmap
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 1. Weather awareness foundation | Weather map, selectable location, current conditions, forecasts, hazards, official warnings, imagery controls, shared contracts and runtime foundations. | Prototype delivered with synthetic fixtures; live imagery and provider feeds remain pending. |
+| 2. Live weather and warning data | Independently testable adapters for forecasts, radar, satellite observations and official warnings; normalized storage; freshness, attribution and coverage reporting. | Foundations delivered; live adapters planned. |
+| 3. Road-linked hazard intelligence | A directional road graph with stable segment identifiers, reduced-visibility assessment and the Zimnitsa section of the Trakia Motorway as the first validation scenario. | Planned. |
+| 4. Pre-trip route assessment | Origin, destination and departure-time input; candidate-route comparison; segment arrival estimates; closures, detours, forecast horizon and coverage handling. | Planned. |
+| 5. Trip mode and queue prevention | Consent-based telemetry or a verified partner feed, map matching by segment and direction, slowdown detection, moving back-of-queue estimates, duplicate suppression and approaching-driver alerts. | Planned. |
+
+The detailed engineering checklist below tracks implementation at a finer level. A later
+stage is not considered operational merely because its contracts, mock data or UI shell
+exist.
+
+### Functional and data-quality rules
+
+- Forecasts, observations, historical records and active events must retain their source,
+  acquisition or observation time, validity period, freshness and actual geographic
+  coverage. `Insufficient data` is a valid coverage result, not a safe-road conclusion.
+- The road model will use stable segment identifiers and travel directions. Regional
+  inputs must remain regional and display their uncertainty instead of implying
+  segment-level precision.
+- Historical crashes and adverse-weather episodes provide context only. A historical
+  record must not trigger an active alert, and the application must not claim that weather
+  caused a crash unless the source establishes that relationship.
+- A trip-specific risk assessment must use conditions valid when the driver is expected
+  to reach each segment. If that time is outside the forecast horizon, the application
+  must say that the forecast is unavailable.
+- Route alternatives must pass the same risk and coverage checks as the primary route.
+  Confirmed closures are excluded, and the application must state when no suitable
+  alternative is available.
+- Active events include their type, confirmation status, affected segments and direction,
+  supporting sources, latest observation time and expiry. Unsupported or expired
+  estimates must be withdrawn.
+- Trip telemetry requires user consent. Processing should retain aggregate speeds and
+  counts of independent observations by segment and direction rather than unnecessary
+  raw location histories.
+- A sudden slowdown is labeled `Possible queue` only after enough independent observations
+  support it. `Confirmed incident` requires an independent official or operator-verified
+  source. Alerts are directional, updated as the queue moves and suppressed when duplicate
+  or no longer relevant.
+- Real and simulated data must remain visibly distinguishable. Nationwide operational
+  coverage cannot be claimed until the required road, crash, weather and traffic feeds
+  have been verified for access, quality and licensing.
+
+### Planned demonstration acceptance
+
+The first road-hazard demonstration will use the Trakia Motorway near Zimnitsa and should:
+
+1. Show actual data coverage and uncertainty on a Bulgaria map.
+2. Compare two prepared routes for a selected departure time, identify the affected
+   segment and explain the travel-time and risk difference. Changing the departure time
+   must change the result when a different forecast applies.
+3. Replay simulated GPS tracks, detect a sustained speed drop and warn an approaching
+   vehicle before it reaches the estimated back of the queue. Vehicles on another route
+   or traveling in the unaffected direction must not receive the alert.
+4. Keep the event labeled `Possible queue` until an independent source confirms it, and
+   clearly label all real and simulated observations.
+
+Background references for this planned functionality include the
+[FHWA traffic-data guidance](https://www.fhwa.dot.gov/policyinformation/pubs/traffic-data-applications-highlights/traffic-data-for-operations.cfm),
+[Copernicus Sentinel-2 collection](https://dataspace.copernicus.eu/data-collections/copernicus-sentinel-missions/sentinel-2),
+and [EUMETSAT fog-assessment training](https://training.tools.eumetsat.int/asmet/Asmet-7/ASMET7FogKenya_EN/navmenu.php_tab_1_page_4.0.0.htm).
 
 ## Project checklist
 
