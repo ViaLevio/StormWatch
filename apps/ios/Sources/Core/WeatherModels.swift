@@ -90,6 +90,8 @@ struct ForecastResponse: Decodable, Sendable {
 }
 
 struct HazardResponse: Decodable, Sendable {
+    static let maximumPageSize = 100
+
     let stale: Bool
     let partial: Bool
     let unavailableSources: [String]?
@@ -106,7 +108,7 @@ struct SummaryResponse: Decodable, Sendable {
     let hazards: HazardResponse
 }
 
-enum HazardType: String, Decodable, Sendable {
+enum HazardType: String, CaseIterable, Identifiable, Decodable, Sendable {
     case heavyRain = "HEAVY_RAIN"
     case thunderstorm = "THUNDERSTORM"
     case strongWind = "STRONG_WIND"
@@ -116,6 +118,8 @@ enum HazardType: String, Decodable, Sendable {
     case flood = "FLOOD"
     case extremeTemperature = "EXTREME_TEMPERATURE"
     case other = "OTHER"
+
+    var id: Self { self }
 }
 
 enum HazardStatus: String, Decodable, Sendable {
@@ -123,6 +127,8 @@ enum HazardStatus: String, Decodable, Sendable {
     case forecast = "FORECAST"
     case expired = "EXPIRED"
     case cancelled = "CANCELLED"
+
+    var isCurrentOrForecast: Bool { self == .active || self == .forecast }
 }
 
 enum HazardSeverity: String, Decodable, Sendable {

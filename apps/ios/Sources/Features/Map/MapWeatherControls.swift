@@ -22,9 +22,10 @@ struct MapWeatherFrameBar: View {
                 directionButton("Previous frame", icon: "chevron.left", offset: -1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(layer.title).font(.subheadline.weight(.semibold))
-                    let label = frame.kind == .observed ? "Observed" : "Forecast valid"
                     let timestamp = Self.utcFormat.format(frame.time)
-                    Text("\(label) \(timestamp) UTC")
+                    let title: LocalizedStringKey = frame.kind == .observed
+                        ? "Observed \(timestamp) UTC" : "Forecast valid \(timestamp) UTC"
+                    Text(title)
                         .font(.caption.monospacedDigit())
                         .accessibilityIdentifier("weather-frame-time")
                 }
@@ -70,7 +71,7 @@ struct MapWeatherFrameBar: View {
         Button {
             selectFrame(index + offset)
         } label: {
-            Image(systemName: icon).frame(width: 40, height: 40)
+            Image(systemName: icon).frame(width: 44, height: 44)
         }
         .accessibilityLabel(label)
         .disabled(!layer.frames.indices.contains(index + offset))
@@ -209,7 +210,7 @@ struct MapWeatherOptions: View {
                 if visible {
                     ForEach(feed.features) { feature in
                         NavigationLink {
-                            MapWeatherFeatureDetails(feature: feature)
+                            MapWeatherFeatureDetails(feature: feature, temperatureScale: preferences.temperatureScale)
                         } label: {
                             HazardRow(hazard: feature.hazard, issuer: feature.officialWarning?.issuer)
                         }
@@ -227,14 +228,20 @@ struct MapWeatherLegend: View {
     let notices: [LocalizedStringKey]
     let synthetic: Bool
     let stale: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if hasWarnings || hasHazards || synthetic || stale || !notices.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 if hasWarnings || hasHazards {
-                    HStack {
-                        if hasWarnings { swatch("Official warnings", color: WeatherOverlayRenderer.warningColor) }
-                        if hasHazards { swatch("StormWatch hazards", color: WeatherOverlayRenderer.hazardColor) }
+                    let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                    layout {
+                        if hasWarnings {
+                            swatch("Official warnings", symbol: "triangle.fill", color: WeatherOverlayRenderer.warningColor)
+                        }
+                        if hasHazards {
+                            swatch("StormWatch hazards", symbol: "circle.fill", color: WeatherOverlayRenderer.hazardColor)
+                        }
                     }
                 }
                 if synthetic { Label("Synthetic weather", systemImage: "testtube.2") }
@@ -245,25 +252,33 @@ struct MapWeatherLegend: View {
             }
             .font(.caption)
             .padding(8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 12))
         }
     }
 
-    private func swatch(_ title: LocalizedStringKey, color: UIColor) -> some View {
+    private func swatch(_ title: LocalizedStringKey, symbol: String, color: UIColor) -> some View {
         Label {
             Text(title)
         } icon: {
-            Image(systemName: "square.fill").foregroundStyle(Color(uiColor: color))
+            Image(systemName: symbol)
+                .font(.caption2)
+                .foregroundStyle(Color(uiColor: color))
+                .padding(4)
+                .background(.black, in: Circle())
+                .accessibilityHidden(true)
         }
     }
 }
 
 struct MapWeatherFeatureDetails: View {
     let feature: MapWeatherFeature
+    let temperatureScale: TemperatureScale
 
     var body: some View {
         List {
-            HazardDetails(hazard: feature.hazard, warning: feature.officialWarning)
+            HazardDetails(
+                hazard: feature.hazard, warning: feature.officialWarning, temperatureScale: temperatureScale
+            )
         }
         .navigationTitle(feature.officialWarning == nil ? "Hazard details" : "Official warning")
         .navigationBarTitleDisplayMode(.inline)

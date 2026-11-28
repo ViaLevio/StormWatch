@@ -116,51 +116,18 @@ final class MapWeatherModel {
             try await repository.catalog(at: location)
         }
         async let hazardsLoad: Void = hazards.load { [client] in
-            try await Self.loadHazards(client: client, at: location)
+            let feed = try await WeatherHazardRepository(client: client).appHazards(at: location)
+            return try MapWeatherFeed(
+                features: feed.hazards.map(MapWeatherFeature.hazard), stale: feed.stale, partial: feed.partial
+            )
         }
         async let warningsLoad: Void = warnings.load { [client] in
             let response = try await client.warnings(at: location)
             return try MapWeatherFeed(
-                features: response.features.filter { Self.isDisplayable($0.properties.hazard) }.map(MapWeatherFeature.warning),
+                features: response.features.filter { $0.properties.hazard.status.isCurrentOrForecast }.map(MapWeatherFeature.warning),
                 stale: response.stale, partial: response.partial
             )
         }
         _ = await (catalogLoad, hazardsLoad, warningsLoad)
-    }
-
-    nonisolated private static func isDisplayable(_ hazard: WeatherHazard) -> Bool {
-        hazard.status == .active || hazard.status == .forecast
-    }
-
-    nonisolated private static func loadHazards(
-        client: any WeatherAPIClient, at location: WeatherLocation
-    ) async throws -> MapWeatherFeed {
-        var features: [MapWeatherFeature] = []
-        var stale = false
-        var partial = false
-        var offset = 0
-
-        for _ in 0..<5 {
-            try Task.checkCancellation()
-            let response: HazardResponse
-            do {
-                response = try await client.hazards(at: location, offset: offset)
-            } catch {
-                guard offset != 0, !Task.isCancelled, !(error is CancellationError) else { throw error }
-                return try MapWeatherFeed(features: features, stale: stale, partial: true)
-            }
-            features += response.hazards.filter {
-                $0.origin == .appGenerated && isDisplayable($0)
-            }.map(MapWeatherFeature.hazard)
-            stale = stale || response.stale
-            partial = partial || response.partial
-
-            guard let next = response.nextOffset else {
-                return try MapWeatherFeed(features: features, stale: stale, partial: partial)
-            }
-            guard next > offset, next <= 10_000 else { break }
-            offset = next
-        }
-        return try MapWeatherFeed(features: features, stale: stale, partial: true)
     }
 }

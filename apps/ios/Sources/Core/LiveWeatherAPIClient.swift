@@ -17,7 +17,10 @@ struct LiveWeatherAPIClient: WeatherAPIClient {
 
     func hazards(at location: WeatherLocation, offset: Int) async throws -> HazardResponse {
         guard (0...10_000).contains(offset) else { throw WeatherAPIError.invalidRequest }
-        let parameters = query(for: location, includeRadius: true) + [URLQueryItem(name: "offset", value: String(offset))]
+        let parameters = query(for: location, includeRadius: true) + [
+            URLQueryItem(name: "offset", value: String(offset)),
+            URLQueryItem(name: "limit", value: String(HazardResponse.maximumPageSize))
+        ]
         return try await get("hazards", query: parameters)
     }
 

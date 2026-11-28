@@ -21,21 +21,21 @@ enum WeatherAPIError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidConfiguration:
-            "Use mock mode, or use staging mode with an HTTPS or loopback HTTP URL in STORMWATCH_API_URL."
+            String(localized: "Use mock mode, or use staging mode with an HTTPS or loopback HTTP URL in STORMWATCH_API_URL.")
         case .invalidRequest:
-            "The weather request could not be created."
+            String(localized: "The weather request could not be created.")
         case .missingFixtures:
-            "Demo weather data could not be loaded."
+            String(localized: "Demo weather data could not be loaded.")
         case .invalidResponse:
-            "The weather data format could not be read."
+            String(localized: "The weather data format could not be read.")
         case .hazardNotFound:
-            "This weather hazard is no longer available."
+            String(localized: "This weather hazard is no longer available.")
         case .rateLimited:
-            "The weather service is busy. Try again in a moment."
+            String(localized: "The weather service is busy. Try again in a moment.")
         case .unavailable:
-            "The weather service is temporarily unavailable."
+            String(localized: "The weather service is temporarily unavailable.")
         case .httpStatus:
-            "The weather service could not complete the request."
+            String(localized: "The weather service could not complete the request.")
         }
     }
 }

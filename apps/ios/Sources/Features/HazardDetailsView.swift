@@ -2,15 +2,21 @@ import SwiftUI
 
 struct HazardDetailsView: View {
     let client: any WeatherAPIClient
-    let id: String
+    let report: WeatherHazard
     let isDemo: Bool
+    let temperatureScale: TemperatureScale
     @State private var hazard = WeatherLoader<WeatherHazard>()
 
     var body: some View {
         List {
             if isDemo { DemoWeatherLabel() }
-            WeatherLoadContent(state: hazard.state, fetch: load) { hazard in
-                HazardDetails(hazard: hazard)
+            if case .loaded(let detail) = hazard.state {
+                HazardDetails(hazard: detail, temperatureScale: temperatureScale)
+            } else {
+                HazardDetails(hazard: report, temperatureScale: temperatureScale)
+                if case .failed = hazard.state {
+                    Text("Showing the report from the dashboard.").foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle("Hazard details")
@@ -18,33 +24,41 @@ struct HazardDetailsView: View {
     }
 
     private func load() async {
-        await hazard.load { try await client.hazard(id: id) }
+        await hazard.load { try await client.hazard(id: report.id) }
     }
 }
 
 struct HazardDetails: View {
     let hazard: WeatherHazard
     var warning: OfficialWarning?
+    var temperatureScale: TemperatureScale = .celsius
 
     var body: some View {
         Section {
             HazardRow(hazard: hazard, issuer: warning?.issuer)
             if let warning {
                 LabeledContent("Authority severity", value: warning.authoritySeverity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Authority severity, \(warning.authoritySeverity)")
+                    .accessibilityIdentifier("warning-authority-severity")
             }
             if let description = hazard.description {
                 Text(description)
             }
             if let visibilityM = hazard.visibilityM {
-                LabeledContent("Visibility") {
-                    Text(Measurement(value: visibilityM, unit: UnitLength.meters),
-                         format: .measurement(width: .abbreviated, usage: .asProvided))
+                VisibilityRow(meters: visibilityM)
+                    .accessibilityIdentifier("hazard-visibility")
+                LabeledContent("Last updated") {
+                    Text(hazard.source.retrievedAt, format: .dateTime.month().day().hour().minute())
                 }
+            } else if hazard.type == .fog {
+                LabeledContent("Visibility") { Text("Unavailable") }
             }
             if let distance = hazard.distanceKm {
                 LabeledContent("Distance from selected location") {
-                    Text(Measurement(value: distance, unit: UnitLength.kilometers),
-                         format: .measurement(width: .abbreviated, usage: .asProvided))
+                    Text(temperatureScale.distance(kilometers: distance), format: .measurement(
+                        width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...1))
+                    ))
                 }
             }
         }
@@ -71,10 +85,14 @@ struct HazardRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(hazard.type.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+            Text(hazard.type.label)
                 .font(.headline)
-            Text(hazard.status.rawValue.capitalized + " · " + hazard.severity.rawValue.capitalized)
+            Text("\(Text(hazard.status.label)) · \(Text(hazard.severity.label))")
                 .foregroundStyle(.secondary)
+            if hazard.status == .forecast {
+                Text("Starts \(hazard.startsAt, format: .dateTime.month().day().hour().minute())")
+                    .font(.subheadline)
+            }
             if let issuer {
                 Text(issuer).font(.subheadline)
             } else {
@@ -88,5 +106,28 @@ struct HazardRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension HazardStatus {
+    var label: LocalizedStringKey {
+        switch self {
+        case .active: "Active"
+        case .forecast: "Forecast"
+        case .expired: "Expired"
+        case .cancelled: "Cancelled"
+        }
+    }
+}
+
+private extension HazardSeverity {
+    var label: LocalizedStringKey {
+        switch self {
+        case .info: "Info"
+        case .moderate: "Moderate"
+        case .high: "High"
+        case .critical: "Critical"
+        case .unknown: "Unknown"
+        }
     }
 }

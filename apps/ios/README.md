@@ -23,6 +23,27 @@ fixtures. They cover the Sofia area. **Try Sofia Demo** explicitly selects that
 sample location. Backend mode queries the configured StormWatch backend with
 the device or manually entered coordinates.
 
+## Dashboard and settings
+
+**Overview** shows current conditions, short-term forecasts, and a separate
+fog and visibility section. Visibility stays in meters. Observation time,
+forecast validity, and source refresh time have separate labels. Official
+warnings retain the issuing authority and severity. StormWatch estimates
+appear separately as active hazards or future risks. These feeds may be
+unavailable independently, depending on the configured backend.
+
+Open **Settings** to name and save the selected coordinates, switch
+measurement units, or change the shared search radius. Select a saved
+location from Settings or Overview to use it throughout the app. To rename
+a saved place, select it and choose **Rename Selected Location**. Use
+**Edit** or swipe a row to remove it. Places and settings are stored on the
+device. The radius and visibility retain metric units.
+
+**Alert Preferences** saves an opt-in and hazard types locally for a future
+notification release. The app does not send pushes or request notification
+permission. Display text uses SwiftUI localization keys with an English
+source catalog. Date and measurement formatting follows the device locale.
+
 ## Weather layers
 
 After choosing a location, open **Map → Weather Layers**. Choose Radar,
@@ -78,7 +99,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 The StormWatch scheme runs unit tests and UI coverage for the Sofia demo,
 Overview and Layers, saved map selection and radius, and the map timeline
-and warning details.
+and warning details. It also covers dashboard visibility and saved settings.
 
 ```sh
 xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

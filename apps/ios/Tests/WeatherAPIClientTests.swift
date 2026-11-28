@@ -76,10 +76,33 @@ struct WeatherAPIClientTests {
         }
         #expect(components[0].queryItems?.first { $0.name == "radiusKm" }?.value == "25.0")
         #expect(components[1].queryItems?.first { $0.name == "offset" }?.value == "50")
+        #expect(components[1].queryItems?.first { $0.name == "limit" }?.value == "100")
         #expect(!(components[3].queryItems?.contains { $0.name == "radiusKm" } ?? true))
         #expect(components[4].query == nil)
         #expect(requests[2].value(forHTTPHeaderField: "Accept") == "application/geo+json")
         #expect(requests.allSatisfy { $0.timeoutInterval == 10 })
+    }
+
+    @Test
+    func preservesFirstPageAndMarksHazardsPartialIfNextPageFails() async throws {
+        let fixture = try WeatherFixtures.data("hazards.json")
+        var page = try #require(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
+        page["nextOffset"] = 100
+        page["stale"] = true
+        let server = TestServer(responses: [
+            .payload(200, try JSONSerialization.data(withJSONObject: page)),
+            .payload(429, Data())
+        ])
+        let feed = try await WeatherHazardRepository(client: makeClient(server)).appHazards(at: .sofia)
+
+        #expect(feed.hazards.map(\.id) == ["rain-1", "fog-1"])
+        #expect(feed.partial)
+        #expect(feed.stale)
+        let offsets = await server.requests.compactMap { request in
+            request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+                .queryItems?.first { $0.name == "offset" }?.value
+        }
+        #expect(offsets == ["0", "100"])
     }
 
     @Test

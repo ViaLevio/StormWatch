@@ -11,7 +11,14 @@ struct WeatherLocationSection: View {
             case .device(let location):
                 coordinates(for: location, title: "Current location", icon: "location.fill")
             case .manual(let location):
-                coordinates(for: location, title: "Entered location", icon: "mappin")
+                if let saved = model.preferences.savedLocation(at: location) {
+                    VStack(alignment: .leading) {
+                        Label(saved.name, systemImage: "mappin")
+                        WeatherCoordinates(location: location)
+                    }
+                } else {
+                    coordinates(for: location, title: "Entered location", icon: "mappin")
+                }
             case .sofiaDemo:
                 Label("Sofia demo location", systemImage: "mappin")
             case nil:
@@ -39,6 +46,16 @@ struct WeatherLocationSection: View {
             Button(action: editLocation) {
                 Label("Enter Coordinates", systemImage: "mappin")
             }
+
+            if !model.preferences.savedLocations.isEmpty {
+                Menu {
+                    ForEach(model.preferences.savedLocations) { saved in
+                        Button(saved.name) { model.useManualLocation(saved.location) }
+                    }
+                } label: {
+                    Label("Saved Locations", systemImage: "bookmark")
+                }
+            }
         }
 
         if isDemo {
@@ -61,12 +78,23 @@ struct WeatherLocationSection: View {
     private func coordinates(for location: WeatherLocation, title: LocalizedStringKey, icon: String) -> some View {
         VStack(alignment: .leading) {
             Label(title, systemImage: icon)
-            Text("\(location.latitude, format: .number.precision(.fractionLength(3)))°, \(location.longitude, format: .number.precision(.fractionLength(3)))°")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            WeatherCoordinates(location: location)
         }
     }
 
+}
+
+struct WeatherCoordinates: View {
+    let location: WeatherLocation
+
+    var body: some View {
+        Text("\(location.latitude, format: .number.precision(.fractionLength(3)))°, \(location.longitude, format: .number.precision(.fractionLength(3)))°")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(
+                "Latitude \(location.latitude, format: .number.precision(.fractionLength(3))), longitude \(location.longitude, format: .number.precision(.fractionLength(3)))"
+            )
+    }
 }
 
 extension LocationFailure {
