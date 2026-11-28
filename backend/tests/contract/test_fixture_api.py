@@ -95,6 +95,7 @@ def test_validation_and_not_found_use_error_contract() -> None:
                 {**SOFIA, "radiusKm": 0},
                 {**SOFIA, "radiusKm": 101},
                 {**SOFIA, "at": "2026-11-28T08:00:00"},
+                {**SOFIA, "at": "1795852800"},
                 {**SOFIA, "types": "INVALID"},
             ):
                 response = await http.get(hazards, params=query)
@@ -116,5 +117,27 @@ def test_readiness_detects_missing_fixtures(tmp_path: Path) -> None:
             response = await http.get("/api/v1/weather/current", params=SOFIA)
             assert response.status_code == 503
             assert response.json()["code"] == "WEATHER_UNAVAILABLE"
+
+    asyncio.run(check())
+
+
+def test_hazard_pagination_and_optional_database() -> None:
+    async def check() -> None:
+        async with client(Settings(database_url=None, admin_token=None)) as http:
+            route = "/api/v1/weather/hazards"
+            first = await http.get(route, params={**SOFIA, "limit": 1})
+            assert len(first.json()["hazards"]) == 1
+            assert first.json()["nextOffset"] == 1
+            second = await http.get(route, params={**SOFIA, "limit": 1, "offset": 1})
+            assert second.json()["hazards"][0]["id"] != first.json()["hazards"][0]["id"]
+            assert second.json()["nextOffset"] is None
+            assert (await http.get(route, params={**SOFIA, "limit": 101})).status_code == 422
+            assert (await http.get(route, params={**SOFIA, "offset": -1})).status_code == 422
+            response = await http.post("/api/v1/devices", json={"platform": "IOS"})
+            assert response.status_code == 503
+            assert response.json()["code"] == "DATABASE_UNAVAILABLE"
+            assert (await http.get("/api/v1/admin/providers/status")).json()[
+                "code"
+            ] == "ADMIN_UNAVAILABLE"
 
     asyncio.run(check())

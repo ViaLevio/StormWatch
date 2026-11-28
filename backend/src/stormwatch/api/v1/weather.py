@@ -69,8 +69,17 @@ def hazards(
     radius: Radius = None,
     at: At = None,
     types: Annotated[list[models.HazardType] | None, Query(max_length=20)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> models.HazardResponse:
-    return service.hazards(WeatherQuery(latitude, longitude, radius, at), types or [])
+    results = service.hazards(WeatherQuery(latitude, longitude, radius, at), types or [])
+    end = offset + limit
+    return results.model_copy(
+        update={
+            "hazards": results.hazards[offset:end],
+            "next_offset": end if end < len(results.hazards) and end <= 10_000 else None,
+        }
+    )
 
 
 @router.get("/hazards/{id}", responses={404: {"model": models.ErrorResponse}})

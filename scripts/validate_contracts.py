@@ -1,4 +1,4 @@
-"""Regenerate or check the Phase 0 OpenAPI and JSON Schema artifacts."""
+"""Regenerate or check the OpenAPI and JSON Schema artifacts."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from openapi_spec_validator import validate
 from pydantic import BaseModel
 
-from stormwatch.domain import models
+from stormwatch.domain import installations, models
 
 ROOT = Path(__file__).resolve().parents[1] / "contracts"
 EXAMPLES = {
@@ -19,6 +19,12 @@ EXAMPLES = {
     "hazards-empty.json": models.HazardResponse,
     "warnings.geojson": models.WarningResponse,
     "weather-layers.json": models.LayerResponse,
+    "device-registration.json": installations.DeviceRegistration,
+    "registered-device.json": installations.RegisteredDevice,
+    "location-update.json": installations.LocationUpdate,
+    "current-location.json": installations.CurrentLocation,
+    "alert-preferences.json": installations.AlertPreferences,
+    "provider-status.json": installations.ProviderStatusResponse,
 }
 SHARED = {
     "hazard": models.WeatherHazard,
@@ -56,9 +62,7 @@ def openapi() -> dict:
         for field in ("startsAt", "endsAt")
     ]
 
-    def response(
-        model: type[BaseModel], description: str, media: str = "application/json"
-    ) -> dict:
+    def content_for(model: type[BaseModel]) -> dict:
         definition = model.model_json_schema(
             by_alias=True,
             mode="serialization",
@@ -79,7 +83,12 @@ def openapi() -> dict:
         }
         if not content["examples"]:
             del content["examples"]
-        return {"description": description, "content": {media: content}}
+        return content
+
+    def response(
+        model: type[BaseModel], description: str, media: str = "application/json"
+    ) -> dict:
+        return {"description": description, "content": {media: content_for(model)}}
 
     errors = {
         status: response(models.ErrorResponse, description)
@@ -117,7 +126,20 @@ def openapi() -> dict:
             "/weather/hazards",
             "listHazards",
             models.HazardResponse,
-            [*parameters, radius, at, filters],
+            [
+                *parameters,
+                radius,
+                at,
+                filters,
+                parameter(
+                    "limit",
+                    {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+                ),
+                parameter(
+                    "offset",
+                    {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
+                ),
+            ],
             "application/json",
         ),
         (
@@ -156,6 +178,66 @@ def openapi() -> dict:
                 "responses": responses,
             }
         }
+    security_schemes = {
+        "InstallationBearer": {"type": "http", "scheme": "bearer"},
+        "AdminBearer": {"type": "http", "scheme": "bearer"},
+    }
+    authenticated = response(models.ErrorResponse, "Authentication required")
+    authenticated["headers"] = {"WWW-Authenticate": {"schema": {"type": "string"}}}
+    access_errors = {"401": authenticated, "422": errors["422"], "503": errors["503"]}
+
+    def request_body(model: type[BaseModel]) -> dict:
+        return {"required": True, "content": {"application/json": content_for(model)}}
+
+    def protected(
+        operation: str, model: type[BaseModel], security: str = "InstallationBearer"
+    ) -> dict:
+        return {
+            "operationId": operation,
+            "security": [{security: []}],
+            "responses": {"200": response(model, "Success"), **access_errors},
+        }
+
+    registration = protected("registerDevice", installations.RegisteredDevice)
+    registration["security"].insert(0, {})
+    registration["requestBody"] = request_body(installations.DeviceRegistration)
+    registration["responses"]["200"]["description"] = "Existing installation updated"
+    registration["responses"]["201"] = response(
+        installations.RegisteredDevice, "Installation created"
+    )
+    registration["responses"]["409"] = response(
+        models.ErrorResponse, "Installation platform mismatch"
+    )
+    paths["/api/v1/devices"] = {"post": registration}
+
+    get_location = protected("getCurrentLocation", installations.CurrentLocation)
+    get_location["responses"]["404"] = response(
+        models.ErrorResponse, "No monitored location"
+    )
+    put_location = protected("updateCurrentLocation", installations.CurrentLocation)
+    put_location["requestBody"] = request_body(installations.LocationUpdate)
+    paths["/api/v1/locations/current"] = {
+        "get": get_location,
+        "put": put_location,
+        "delete": {
+            "operationId": "deleteCurrentLocation",
+            "security": [{"InstallationBearer": []}],
+            "responses": {"204": {"description": "Location removed"}, **access_errors},
+        },
+    }
+
+    put_preferences = protected("updatePreferences", installations.AlertPreferences)
+    put_preferences["requestBody"] = request_body(installations.AlertPreferences)
+    paths["/api/v1/preferences"] = {
+        "get": protected("getPreferences", installations.AlertPreferences),
+        "put": put_preferences,
+    }
+    paths["/api/v1/admin/providers/status"] = {
+        "get": protected(
+            "getProviderStatus", installations.ProviderStatusResponse, "AdminBearer"
+        )
+    }
+
     return {
         "openapi": "3.1.0",
         "info": {
@@ -164,7 +246,7 @@ def openapi() -> dict:
             "description": "StormWatch v1 API. The initial runtime serves synthetic fixtures.",
         },
         "paths": paths,
-        "components": {"schemas": components},
+        "components": {"schemas": components, "securitySchemes": security_schemes},
     }
 
 

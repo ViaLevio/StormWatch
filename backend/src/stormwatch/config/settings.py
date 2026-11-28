@@ -13,3 +13,9 @@ def fixture_directory() -> Path:
 @dataclass(frozen=True)
 class Settings:
     fixture_dir: Path = field(default_factory=fixture_directory)
+    database_url: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_DATABASE_URL") or None, repr=False
+    )
+    admin_token: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_ADMIN_TOKEN") or None, repr=False
+    )

@@ -1,18 +1,25 @@
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import cast
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from sqlalchemy import Engine, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from stormwatch.api.errors import ApiError, error_response
+from stormwatch.api.v1.admin import router as admin_router
 from stormwatch.api.v1.health import router as health_router
+from stormwatch.api.v1.installations import router as installation_router
 from stormwatch.api.v1.weather import router as weather_router
 from stormwatch.config.settings import Settings
 from stormwatch.domain.models import ErrorResponse, Health
+from stormwatch.persistence.database import make_engine
+from stormwatch.persistence.models import Device
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -45,7 +52,14 @@ def create_app(
                 app.state.layers = FixtureLayerCatalog(config.fixture_dir)
             except (OSError, ValidationError):
                 logger.error("Layer fixture initialization failed")
-        yield
+        engine = make_engine(config.database_url) if config.database_url else None
+        app.state.database = engine
+        app.state.admin_token = config.admin_token
+        try:
+            yield
+        finally:
+            if engine is not None:
+                engine.dispose()
 
     app = FastAPI(title="StormWatch", version="0.1.0", lifespan=lifespan)
 
@@ -68,10 +82,24 @@ def create_app(
             request, ApiError(422, "VALIDATION_ERROR", "Invalid request parameters")
         )
 
+    @app.exception_handler(SQLAlchemyError)
+    async def handle_database_error(request: Request, error: SQLAlchemyError) -> JSONResponse:
+        logger.error("Persistence request failed (%s)", type(error).__name__)
+        return error_response(
+            request, ApiError(503, "DATABASE_UNAVAILABLE", "Persistence is unavailable")
+        )
+
     @app.get("/ready", responses={503: {"model": ErrorResponse}})
     def ready(request: Request) -> Health:
         if request.app.state.weather is None or request.app.state.layers is None:
             raise ApiError(503, "NOT_READY", "Weather fixtures are unavailable")
+        engine = cast(Engine | None, request.app.state.database)
+        if engine is not None:
+            try:
+                with engine.connect() as connection:
+                    connection.execute(select(Device.id).limit(0))
+            except SQLAlchemyError as error:
+                raise ApiError(503, "NOT_READY", "Persistence is unavailable") from error
         return Health()
 
     app.include_router(health_router)
@@ -86,6 +114,12 @@ def create_app(
             503: {"model": ErrorResponse},
         },
     )
+    for router in (installation_router, admin_router):
+        app.include_router(
+            router,
+            prefix="/api/v1",
+            responses={422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+        )
     return app
 
 

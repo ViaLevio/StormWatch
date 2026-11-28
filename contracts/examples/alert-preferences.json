@@ -1,0 +1,4 @@
+{
+  "enabled": true,
+  "hazardTypes": ["FOG", "HEAVY_RAIN"]
+}

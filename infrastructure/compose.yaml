@@ -5,6 +5,9 @@ services:
       context: ../backend
       additional_contexts:
         fixtures: ../contracts/examples
+    environment:
+      STORMWATCH_DATABASE_URL: ${STORMWATCH_DATABASE_URL:-}
+      STORMWATCH_ADMIN_TOKEN: ${STORMWATCH_ADMIN_TOKEN:-}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
