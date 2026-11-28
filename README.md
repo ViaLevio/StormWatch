@@ -7,7 +7,7 @@ timely warnings about hazards ahead during a trip.
 
 Phase 0 established the backend, web, mobile and admin scaffolds, shared contracts,
 and provider feasibility checks. The backend currently serves the v1 weather API from
-synthetic Sofia-area fixtures. `/health` reports liveness and `/ready` checks that the
+synthetic demonstration fixtures. `/health` reports liveness and `/ready` checks that the
 fixture services loaded.
 
 > [!IMPORTANT]
@@ -30,7 +30,7 @@ fixture services loaded.
 
 ### Available now
 
-- An interactive browser map centered on Sofia, Bulgaria, with click-to-select and browser
+- An interactive browser map for Bulgaria, with click-to-select and browser
   geolocation controls.
 - Current conditions and time-based forecasts for a selected location, including
   precipitation and visibility where the source provides them.
@@ -47,7 +47,7 @@ fixture services loaded.
 - SwiftUI iOS and React admin foundations. Their end-user and operational workflows are
   not complete yet.
 
-The default experience is a demonstration backed by synthetic Sofia-area data. Live
+The default experience is a demonstration backed by synthetic sample data. Live
 weather-provider ingestion, nationwide coverage and operational alerts are not yet
 available.
 
@@ -140,7 +140,7 @@ implementation and acceptance criteria.
 
 [Agent 1 plan](docs/agent-tasks/agent-1-backend-platform.md)
 
-- [x] **A1 · Platform scaffold.** Serve the seven v1 weather routes from Sofia fixtures, with health and readiness checks, request IDs, and structured errors.
+- [x] **A1 · Platform scaffold.** Serve the seven v1 weather routes from synthetic fixtures, with health and readiness checks, request IDs, and structured errors.
 - [x] **A2 · PostGIS persistence.** Add the nine-table migration, typed repositories, and spatial queries for point coverage, distance in meters, and antimeridian bounds.
 - [x] **A3 · Fixture API and installation services.** Add hazard pagination, device registration, consented location management, alert preferences, and protected provider status. Verify installation credential isolation.
 - [x] **A4 · Runtime foundation.** Add optional Redis caching and OpenTelemetry export, structured logs, and ingestion locks and run reporting. The delivery suite passed 27 backend tests against PostGIS and Redis.
@@ -170,7 +170,7 @@ implementation and acceptance criteria.
 
 ### Web client and admin
 
-- [x] **Browser weather map starter.** Add the Sofia map, location selection, current conditions, forecasts, and hazard and warning controls. Verify desktop and mobile behavior in Chrome and pass the four web tests and production build. [Web setup](apps/web/README.md)
+- [x] **Browser weather map starter.** Add the Bulgaria weather map, location selection, current conditions, forecasts, and hazard and warning controls. Verify desktop and mobile behavior in Chrome and pass the four web tests and production build. [Web setup](apps/web/README.md)
 - [x] **Local web API mode.** Verify that the browser displays summary and warning responses from the local FastAPI fixture backend.
 - [x] **Web radar and satellite controls.** Read the v1 layer catalog, select dated frames, and display timestamps, attribution, and availability. Supported raster tiles render below hazards and warnings.
 - [ ] **Live web imagery.** Connect approved radar and satellite frames from provider ingestion. The current shared fixture catalog contains placeholders.
@@ -201,7 +201,7 @@ under Docker's amd64 emulation on Apple Silicon. `POSTGRES_PASSWORD` is a local-
 development setting. Use `.env.example` as the local template. Fixture mode starts without provider credentials, a database, or Redis.
 
 Try the fixture API with `curl 'http://127.0.0.1:8000/api/v1/weather/summary?latitude=42.6977&longitude=23.3219'`.
-Queries outside the synthetic Sofia area return empty weather data.
+Queries outside the synthetic fixture coverage return empty weather data.
 Fixture timestamps are fixed and radius is validated but does not perform
 a spatial search in fixture mode. Layer URL templates are placeholders. Set
 `STORMWATCH_FIXTURE_DIR` to load another set of contract examples.
@@ -257,7 +257,7 @@ loopback. Disable or redact access logs at any reverse proxy.
 The fixture hazard list accepts `limit` (1–100, default 50) and `offset`, and
 returns `nextOffset` when another page is available. Its point and radius
 parameters follow the v1 contract. In fixture mode they use the synthetic
-Sofia coverage described above. The PostGIS spatial repositories are available
+fixture coverage described above. The PostGIS spatial repositories are available
 for the later provider-backed weather integration.
 
 ## Runtime options
