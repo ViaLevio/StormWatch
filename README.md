@@ -1,9 +1,9 @@
 # StormWatch
 
 StormWatch is an iOS-first weather map for Bulgaria and surrounding Europe. Phase 0
-establishes the backend, mobile and admin scaffolds, shared contracts, and provider
-feasibility checks. The backend serves `/health` and `/api/v1/health`; the other
-routes in the contract are the interface for subsequent work.
+established the backend, mobile and admin scaffolds, shared contracts, and provider
+feasibility checks. The backend now serves the v1 weather API from synthetic fixtures.
+`/health` reports liveness and `/ready` checks that the fixture services loaded.
 
 | Directory | Contents |
 | --- | --- |
@@ -35,8 +35,13 @@ docker compose -f infrastructure/compose.yaml down
 
 Compose exposes only loopback host ports. The upstream PostGIS image runs
 under Docker's amd64 emulation on Apple Silicon. `POSTGRES_PASSWORD` is a local-only
-development setting. Use `.env.example` as the local template. The health
-scaffold starts without provider credentials, a database, or Redis.
+development setting. Use `.env.example` as the local template. Fixture mode starts without provider credentials, a database, or Redis.
+
+Try the fixture API with `curl 'http://127.0.0.1:8000/api/v1/weather/summary?latitude=42.6977&longitude=23.3219'`.
+Queries outside the synthetic Sofia area return empty weather data.
+Fixture timestamps are fixed and radius is validated but does not perform
+a spatial search in fixture mode. Layer URL templates are placeholders. Set
+`STORMWATCH_FIXTURE_DIR` to load another set of contract examples.
 
 ## Shared contracts
 

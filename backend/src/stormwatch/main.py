@@ -1,12 +1,91 @@
-from fastapi import FastAPI
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from uuid import uuid4
 
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+from stormwatch.api.errors import ApiError, error_response
 from stormwatch.api.v1.health import router as health_router
+from stormwatch.api.v1.weather import router as weather_router
+from stormwatch.config.settings import Settings
+from stormwatch.domain.models import ErrorResponse, Health
+from stormwatch.services.weather import (
+    FixtureLayerCatalog,
+    FixtureWeatherService,
+    LayerCatalog,
+    WeatherService,
+)
+
+logger = logging.getLogger(__name__)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="StormWatch", version="0.1.0")
+def create_app(
+    settings: Settings | None = None,
+    *,
+    weather: WeatherService | None = None,
+    layers: LayerCatalog | None = None,
+) -> FastAPI:
+    config = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.weather = weather
+        app.state.layers = layers
+        if weather is None:
+            try:
+                app.state.weather = FixtureWeatherService(config.fixture_dir)
+            except (OSError, ValidationError):
+                logger.error("Weather fixture initialization failed")
+        if layers is None:
+            try:
+                app.state.layers = FixtureLayerCatalog(config.fixture_dir)
+            except (OSError, ValidationError):
+                logger.error("Layer fixture initialization failed")
+        yield
+
+    app = FastAPI(title="StormWatch", version="0.1.0", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def attach_request_id(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request.state.request_id = uuid4().hex
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    @app.exception_handler(ApiError)
+    async def handle_api_error(request: Request, error: ApiError) -> JSONResponse:
+        return error_response(request, error)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation(request: Request, error: RequestValidationError) -> JSONResponse:
+        return error_response(
+            request, ApiError(422, "VALIDATION_ERROR", "Invalid request parameters")
+        )
+
+    @app.get("/ready", responses={503: {"model": ErrorResponse}})
+    def ready(request: Request) -> Health:
+        if request.app.state.weather is None or request.app.state.layers is None:
+            raise ApiError(503, "NOT_READY", "Weather fixtures are unavailable")
+        return Health()
+
     app.include_router(health_router)
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(
+        weather_router,
+        prefix="/api/v1",
+        responses={
+            400: {"model": ErrorResponse},
+            422: {"model": ErrorResponse},
+            429: {"model": ErrorResponse},
+            503: {"model": ErrorResponse},
+        },
+    )
     return app
 
 

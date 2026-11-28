@@ -161,7 +161,7 @@ def openapi() -> dict:
         "info": {
             "title": "StormWatch",
             "version": "0.1.0",
-            "description": "Phase 0 interface. Only health is served by the scaffold.",
+            "description": "StormWatch v1 API. The initial runtime serves synthetic fixtures.",
         },
         "paths": paths,
         "components": {"schemas": components},

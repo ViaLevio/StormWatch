@@ -1,11 +1,14 @@
 name: stormwatch
 services:
   backend:
-    build: ../backend
+    build:
+      context: ../backend
+      additional_contexts:
+        fixtures: ../contracts/examples
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3).close()"]
       interval: 10s
       timeout: 5s
       retries: 5
