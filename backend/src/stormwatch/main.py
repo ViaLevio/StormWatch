@@ -8,6 +8,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -20,6 +23,8 @@ from stormwatch.config.settings import Settings
 from stormwatch.domain.models import ErrorResponse, Health
 from stormwatch.persistence.database import make_engine
 from stormwatch.persistence.models import Device
+from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
+from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -35,8 +40,10 @@ def create_app(
     *,
     weather: WeatherService | None = None,
     layers: LayerCatalog | None = None,
+    telemetry: RuntimeTelemetry | None = None,
 ) -> FastAPI:
     config = settings or Settings()
+    default_telemetry = telemetry or TelemetryRuntime(export=False).telemetry
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -55,20 +62,57 @@ def create_app(
         engine = make_engine(config.database_url) if config.database_url else None
         app.state.database = engine
         app.state.admin_token = config.admin_token
+        runtime = (
+            TelemetryRuntime(export=True) if config.export_telemetry and telemetry is None else None
+        )
+        app.state.telemetry = runtime.telemetry if runtime else default_telemetry
+        redis = None
         try:
+            if engine is not None:
+                app.state.telemetry.observe_provider_freshness(engine)
+            if config.redis_url:
+                redis = Redis.from_url(
+                    config.redis_url,
+                    socket_connect_timeout=0.2,
+                    socket_timeout=0.2,
+                    retry=Retry(NoBackoff(), 0),
+                )
+                cache = RedisWeatherCache(redis, config.cache_namespace, config.cache_key)
+                if app.state.weather is not None:
+                    app.state.weather = CachedWeather(app.state.weather, cache)
+                if app.state.layers is not None:
+                    app.state.layers = CachedLayers(app.state.layers, cache)
             yield
         finally:
+            if redis is not None:
+                redis.close()
+            if runtime is not None:
+                runtime.shutdown()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="StormWatch", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="StormWatch",
+        version="0.1.0",
+        lifespan=lifespan,
+        # The runtime owns instrumentation so native validation logs cannot export request inputs.
+        telemetry={
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "operation_spans": False,
+            "auto_configure": False,
+        },
+    )
+    app.state.telemetry = default_telemetry
 
     @app.middleware("http")
     async def attach_request_id(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         request.state.request_id = uuid4().hex
-        response = await call_next(request)
+        instrument = cast(RuntimeTelemetry, request.app.state.telemetry)
+        response = await instrument.instrument(request, call_next)
         response.headers["X-Request-ID"] = request.state.request_id
         return response
 

@@ -19,3 +19,15 @@ class Settings:
     admin_token: str | None = field(
         default_factory=lambda: os.environ.get("STORMWATCH_ADMIN_TOKEN") or None, repr=False
     )
+    redis_url: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_REDIS_URL") or None, repr=False
+    )
+    cache_key: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_CACHE_KEY") or None, repr=False
+    )
+    cache_namespace: str = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_CACHE_NAMESPACE") or "fixture"
+    )
+    export_telemetry: bool = field(
+        default_factory=lambda: bool(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
+    )

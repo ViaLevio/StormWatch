@@ -1,6 +1,12 @@
 name: stormwatch
+x-service-logging: &service-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   backend:
+    logging: *service-logging
     build:
       context: ../backend
       additional_contexts:
@@ -8,6 +14,11 @@ services:
     environment:
       STORMWATCH_DATABASE_URL: ${STORMWATCH_DATABASE_URL:-}
       STORMWATCH_ADMIN_TOKEN: ${STORMWATCH_ADMIN_TOKEN:-}
+      STORMWATCH_REDIS_URL: ${STORMWATCH_REDIS_URL:-}
+      STORMWATCH_CACHE_KEY: ${STORMWATCH_CACHE_KEY:-}
+      STORMWATCH_CACHE_NAMESPACE: ${STORMWATCH_CACHE_NAMESPACE:-fixture}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -16,6 +27,7 @@ services:
       timeout: 5s
       retries: 5
   postgres:
+    logging: *service-logging
     image: postgis/postgis:16-3.5
     # The upstream image currently ships an amd64 manifest only.
     platform: linux/amd64
@@ -33,6 +45,7 @@ services:
       timeout: 5s
       retries: 5
   redis:
+    logging: *service-logging
     image: redis:7.4-alpine
     command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     healthcheck:

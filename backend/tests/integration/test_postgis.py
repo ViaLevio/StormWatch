@@ -12,7 +12,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from jsonschema import Draft202012Validator, FormatChecker
-from sqlalchemy import Engine, func, inspect, select
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace import TracerProvider
+from sqlalchemy import Engine, create_engine, func, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +35,15 @@ from stormwatch.persistence.repositories import (
     OfficialWarningRepository,
     WeatherProductRepository,
 )
+from stormwatch.runtime.ingestion import (
+    Feed,
+    IngestionRunner,
+    PostgresIngestionLock,
+    PostgresRunReporter,
+    RunContext,
+    RunOutcome,
+)
+from stormwatch.runtime.telemetry import RuntimeTelemetry
 
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / "contracts" / "examples"
@@ -384,3 +396,66 @@ def test_admin_reports_run_health_without_exposing_run_errors(database: Engine) 
             assert response.headers["cache-control"] == "no-store"
 
     asyncio.run(check())
+
+
+def test_scheduled_run_lock_and_reporting(database: Engine, caplog) -> None:
+    feed = Feed("a4-fixture", "scheduled")
+    runner = IngestionRunner(PostgresIngestionLock(database), PostgresRunReporter(database))
+
+    def execute(context: RunContext) -> None:
+        assert context.scheduled_at == NOW
+        busy = runner.run_once(feed, NOW, lambda _: pytest.fail("overlapping feed ran"))
+        assert busy.outcome is RunOutcome.BUSY and busy.run_id is None
+
+    first = runner.run_once(feed, NOW, execute)
+    assert first.outcome is RunOutcome.SUCCEEDED and first.run_id is not None
+
+    def fail(_context: RunContext) -> None:
+        raise ValueError("synthetic-secret-must-not-be-logged")
+
+    second = runner.run_once(feed, NOW, fail)
+    assert second.outcome is RunOutcome.FAILED and second.run_id is not None
+    assert "synthetic-secret-must-not-be-logged" not in caplog.text
+    with Session(database) as session:
+        rows = dict(
+            (record.status, record)
+            for record in session.scalars(
+                select(records.ProviderIngestionRun).where(
+                    records.ProviderIngestionRun.provider == feed.provider
+                )
+            )
+        )
+        assert rows["SUCCEEDED"].id == first.run_id
+        assert rows["FAILED"].id == second.run_id
+        assert rows["FAILED"].error_code == "JOB_FAILED"
+    reader = InMemoryMetricReader()
+    meters = MeterProvider(metric_readers=[reader])
+    traces = TracerProvider()
+    try:
+        telemetry = RuntimeTelemetry(traces.get_tracer("test"), meters.get_meter("test"))
+        telemetry.observe_provider_freshness(database)
+        data = reader.get_metrics_data()
+        assert data is not None
+        (metric,) = data.resource_metrics[0].scope_metrics[0].metrics
+        assert metric.name == "stormwatch.provider.last_success.age"
+        datapoint = next(
+            point
+            for point in metric.data.data_points
+            if point.attributes["stormwatch.provider"] == feed.provider
+        )
+        assert 0 <= datapoint.value < 30
+    finally:
+        meters.shutdown()
+        traces.shutdown()
+
+
+def test_scheduled_run_does_not_use_reporter_pool_for_held_locks(database: Engine) -> None:
+    constrained = create_engine(database.url, pool_size=1, max_overflow=0, pool_timeout=0.2)
+    try:
+        runner = IngestionRunner(
+            PostgresIngestionLock(constrained), PostgresRunReporter(constrained)
+        )
+        result = runner.run_once(Feed("a4-fixture", "single-connection-pool"), NOW, lambda _: None)
+        assert result.outcome is RunOutcome.SUCCEEDED
+    finally:
+        constrained.dispose()

@@ -16,12 +16,13 @@ jobs:
       - run: uv run --project backend mypy backend/src
       - name: Build and smoke-test Compose
         run: |
-          docker compose -f infrastructure/compose.yaml up -d --build --wait --wait-timeout 120
+          docker compose -f infrastructure/compose.yaml -f infrastructure/compose.test.yaml up -d --build --wait --wait-timeout 120
           curl --fail --show-error http://127.0.0.1:8000/api/v1/health
           docker compose -f infrastructure/compose.yaml exec -T postgres psql -U stormwatch -d stormwatch -Atc 'SELECT PostGIS_Version()'
           test "$(docker compose -f infrastructure/compose.yaml exec -T redis redis-cli ping)" = PONG
-      - name: Test repositories and migrations on PostGIS
+      - name: Test runtime, repositories, and PostGIS migrations
         env:
+          STORMWATCH_TEST_REDIS_URL: redis://127.0.0.1:16379/0
           STORMWATCH_TEST_DATABASE_URL: postgresql+psycopg://stormwatch:stormwatch-local@127.0.0.1:5432/stormwatch_ci_test
         run: |
           docker compose -f infrastructure/compose.yaml exec -T postgres createdb -U stormwatch stormwatch_ci_test
@@ -31,4 +32,4 @@ jobs:
         run: docker compose -f infrastructure/compose.yaml logs
       - name: Stop services
         if: always()
-        run: docker compose -f infrastructure/compose.yaml down
+        run: docker compose -f infrastructure/compose.yaml -f infrastructure/compose.test.yaml down

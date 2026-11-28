@@ -95,6 +95,13 @@ parameters follow the v1 contract. In fixture mode they use the synthetic
 Sofia coverage described above. The PostGIS spatial repositories are available
 for the later provider-backed weather integration.
 
+## Runtime options
+
+Redis caching and OpenTelemetry export are optional. See the
+[runtime and monitoring guide](infrastructure/monitoring/README.md) for
+environment variables, ingestion scheduling interfaces, cache behavior and
+deployment settings.
+
 ## Shared contracts
 
 Use `uv run --project backend python scripts/validate_contracts.py` to validate
