@@ -27,7 +27,7 @@ struct WeatherLocationSection: View {
             case .locating:
                 ProgressView("Finding your location")
             case .failed(let failure):
-                Label(message(for: failure), systemImage: "location.slash")
+                Label(failure.message, systemImage: "location.slash")
                     .foregroundStyle(.secondary)
             }
 
@@ -67,8 +67,11 @@ struct WeatherLocationSection: View {
         }
     }
 
-    private func message(for failure: LocationFailure) -> LocalizedStringKey {
-        switch failure {
+}
+
+extension LocationFailure {
+    var message: LocalizedStringKey {
+        switch self {
         case .denied: "Location access is off. Enable it in Settings or enter coordinates."
         case .restricted: "Location access is restricted on this device. Enter coordinates to continue."
         case .unavailable: "Your location is unavailable. Try again or enter coordinates."

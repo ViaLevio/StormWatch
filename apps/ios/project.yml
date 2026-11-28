@@ -5,12 +5,18 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+packages:
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution.git
+    exactVersion: 7.1.0
 targets:
   StormWatch:
     type: application
     platform: iOS
     sources:
       - path: Sources
+      - path: Resources
+        buildPhase: resources
       - path: ../../contracts/examples
         includes:
           - current.json
@@ -21,6 +27,9 @@ targets:
           - weather-layers.json
           - weather-summary.json
         buildPhase: resources
+    dependencies:
+      - package: MapLibre
+        product: MapLibre
     info:
       path: StormWatch-Info.plist
       properties:

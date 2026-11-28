@@ -1,9 +1,22 @@
 # StormWatch iOS
 
-Choose **Use Current Location** on first launch to grant location access.
-With permission already granted, StormWatch requests the device's location
-on launch. Overview and Layers use the same selected coordinates. Choose
-**Enter Coordinates** to set a location manually.
+Open **Map** to pan, zoom, or rotate the MapLibre basemap. Touch and hold to
+select a point, or move the crosshair and tap **Use Map Center**. The map
+preferences menu also offers **Enter Coordinates**. The location button
+requests access or recenters on the device. A blue dot marks the device
+location and an orange dot marks a manually selected point.
+
+Choose **Use Current Location** on first launch to grant foreground access.
+When authorized, StormWatch requests a device fix on launch unless a manual
+point is saved. Overview and Layers use the same selected coordinates. A
+device fix and its accuracy remain in memory.
+
+The map shows a 10, 25, 50, or 100 km search radius around the selected point.
+The radius filters supported weather requests. It represents the search
+area. StormWatch saves the selected radius, manually selected point, adjusted
+map position, temperature units, and layer catalog visibility locally.
+The basemap projects latitudes up to about 85° north or south. Weather
+requests can still use a manually entered point beyond that range.
 
 The app runs in demo mode by default and bundles the shared synthetic weather
 fixtures. They cover the Sofia area. **Try Sofia Demo** explicitly selects that
@@ -11,10 +24,16 @@ sample location. Backend mode queries the configured StormWatch backend with
 the device or manually entered coordinates. The layer catalog's example tile
 URLs are placeholders.
 
+The offline basemap uses the Natural Earth 1:110m Admin 0 Countries dataset,
+version 5.1.2, with source attributes reduced to country names. Natural Earth
+publishes this data in the public domain. [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) · [Source dataset](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_countries.geojson)
+
 ## Build and run
 
 Use Xcode 16.2 or newer, an iOS Simulator runtime and XcodeGen 2.44.1.
 The deployment target is iOS 17, and the project uses Swift 5 language mode.
+The first Xcode build downloads the pinned MapLibre Native 7.1.0 package.
+The app bundles the [MapLibre license](Resources/MapLibre-LICENSE.md).
 
 From `apps/ios`, generate the project and open it, then run the StormWatch
 scheme on an iOS Simulator.
@@ -33,8 +52,8 @@ the current shell.
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
-The StormWatch scheme runs the unit tests and a UI test that opens the Sofia
-demo, loads the bundled fixtures, and checks Overview and Layers.
+The StormWatch scheme runs unit tests and UI coverage for the Sofia demo,
+Overview and Layers, and saved map selection and radius.
 
 ```sh
 xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
@@ -43,8 +62,10 @@ xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'platfo
 
 For a simulator location check, choose a simulated coordinate in Xcode or set
 one on the booted Simulator with `xcrun simctl location booted set 42.6977,23.3219`.
-Grant location access in the app and verify that both tabs show the coordinates.
-Test the manual path by denying location permission and entering coordinates.
+Grant location access in the app and verify the coordinates in Map, Overview,
+and Layers. On Map, check the blue device dot and accuracy text. Test the manual
+path by denying access, selecting a point on the map, and relaunching the app
+to verify the selection and radius.
 
 On macOS 14 or newer with Xcode selected, run the same contract, networking
 and state tests against the checked-out fixtures with Swift Package Manager.
