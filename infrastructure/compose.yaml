@@ -12,6 +12,7 @@ services:
       additional_contexts:
         fixtures: ../contracts/examples
     environment:
+      STORMWATCH_LIVE_FORECASTS: ${STORMWATCH_LIVE_FORECASTS:-}
       STORMWATCH_DATABASE_URL: ${STORMWATCH_DATABASE_URL:-}
       STORMWATCH_ADMIN_TOKEN: ${STORMWATCH_ADMIN_TOKEN:-}
       STORMWATCH_REDIS_URL: ${STORMWATCH_REDIS_URL:-}

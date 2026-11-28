@@ -145,7 +145,7 @@ implementation and acceptance criteria.
 - [x] **A3 · Fixture API and installation services.** Add hazard pagination, device registration, consented location management, alert preferences, and protected provider status. Verify installation credential isolation.
 - [x] **A4 · Runtime foundation.** Add optional Redis caching and OpenTelemetry export, structured logs, and ingestion locks and run reporting. The delivery suite passed 27 backend tests against PostGIS and Redis.
 - [ ] **A5 · Live adapter integration and staging.** Wire in Agent 3 services, validate recorded and live responses against v1, and publish the staging handoff.
-  - [ ] Register Open-Meteo with the v1 forecast API and verify partial forecast coverage end to end.
+  - [x] Register Open-Meteo with the opt-in v1 forecast API and verify partial coverage and an out-of-Sofia location.
 
 ### Agent 2 · iOS application
 
@@ -183,6 +183,8 @@ implementation and acceptance criteria.
 - [ ] **Admin provider dashboard.** Connect the existing scaffold to the protected provider-status endpoint.
 
 ## Local development
+
+For device-local forecasts, use the [web client and live forecast setup](apps/web/README.md).
 
 Use Python 3.12 with uv, Node.js 22 or newer and Docker Compose v2. See the
 [iOS setup](apps/ios/README.md) for Xcode and simulator requirements.

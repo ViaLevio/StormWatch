@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coversDemo, getApiWeather, hazardTitle, mapFeatures, weatherQueries } from "../src/weather.ts";
+import { coversDemo, getApiWeather, getDeviceLocation, hazardTitle, mapFeatures, weatherQueries } from "../src/weather.ts";
 
 test("fixture coverage does not present Sofia weather for another location", () => {
   assert.equal(coversDemo({ latitude: 42.6977, longitude: 23.3219 }), true);
@@ -32,4 +32,16 @@ test("available warnings survive an unavailable summary", async () => {
   assert.equal(result.summary.partial, true);
   assert.equal(result.summary.current.observation, null);
   assert.deepEqual(result.warnings.features, [{ properties: warning }]);
+});
+
+test("device coordinates are rounded and used as the selected location", async () => {
+  const result = await getDeviceLocation({
+    getCurrentPosition(success) {
+      success({ coords: { latitude: 42.142153, longitude: 24.749931 } });
+    },
+  });
+  assert.deepEqual(result, { latitude: 42.1422, longitude: 24.7499, name: "Your location" });
+  await assert.rejects(getDeviceLocation({
+    getCurrentPosition(_success, failure) { failure({ code: 1 }); },
+  }));
 });

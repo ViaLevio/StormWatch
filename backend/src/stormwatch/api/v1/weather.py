@@ -1,10 +1,13 @@
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from stormwatch.api.errors import ApiError
 from stormwatch.domain import models
+from stormwatch.providers.base import ProviderError
+from stormwatch.services.forecast_only import ForecastOnlyWeather
 from stormwatch.services.weather import LayerCatalog, WeatherQuery, WeatherService
 
 router = APIRouter(prefix="/weather", tags=["weather"])
@@ -14,8 +17,8 @@ Radius = Annotated[float | None, Query(alias="radiusKm", ge=1, le=100)]
 At = Annotated[models.Timestamp | None, Query()]
 
 
-def get_weather(request: Request) -> WeatherService:
-    service = cast(WeatherService | None, request.app.state.weather)
+def get_weather(request: Request) -> WeatherService | ForecastOnlyWeather:
+    service = cast(WeatherService | ForecastOnlyWeather | None, request.app.state.weather)
     if service is None:
         raise ApiError(503, "WEATHER_UNAVAILABLE", "Weather data is unavailable")
     return service
@@ -28,7 +31,7 @@ def get_layers(request: Request) -> LayerCatalog:
     return service
 
 
-Weather = Annotated[WeatherService, Depends(get_weather)]
+Weather = Annotated[WeatherService | ForecastOnlyWeather, Depends(get_weather)]
 Layers = Annotated[LayerCatalog, Depends(get_layers)]
 
 
@@ -42,7 +45,7 @@ def current(latitude: Latitude, longitude: Longitude, service: Weather) -> model
 
 
 @router.get("/forecast")
-def forecast(
+async def forecast(
     latitude: Latitude,
     longitude: Longitude,
     service: Weather,
@@ -51,14 +54,28 @@ def forecast(
 ) -> models.ForecastResponse:
     if start is not None and end is not None and start > end:
         raise ApiError(422, "VALIDATION_ERROR", "startsAt must be on or before endsAt")
-    return service.forecast(WeatherQuery(latitude, longitude), start, end)
+    query = WeatherQuery(latitude, longitude)
+    if isinstance(service, ForecastOnlyWeather):
+        try:
+            return await service.forecast(query, start, end)
+        except (ValueError, OverflowError):
+            raise ApiError(422, "VALIDATION_ERROR", "Invalid forecast time window") from None
+        except ProviderError:
+            raise ApiError(503, "WEATHER_UNAVAILABLE", "Weather data is unavailable") from None
+    return await run_in_threadpool(service.forecast, query, start, end)
 
 
 @router.get("/summary")
-def summary(
+async def summary(
     latitude: Latitude, longitude: Longitude, service: Weather, radius: Radius = None
 ) -> models.SummaryResponse:
-    return service.summary(WeatherQuery(latitude, longitude, radius))
+    query = WeatherQuery(latitude, longitude, radius)
+    if isinstance(service, ForecastOnlyWeather):
+        try:
+            return await service.summary(query)
+        except ProviderError:
+            raise ApiError(503, "WEATHER_UNAVAILABLE", "Weather data is unavailable") from None
+    return await run_in_threadpool(service.summary, query)
 
 
 @router.get("/hazards")

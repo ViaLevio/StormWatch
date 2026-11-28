@@ -125,3 +125,4 @@ button, p, h1, h2, h3 { margin: 0; }
 .imagery-attribution { position: absolute; right: 18px; bottom: 90px; max-width: min(64%, 380px); color: #eff3f8; background: #101c2df2; border: 1px solid #33475f; border-radius: 6px; padding: 5px 9px; font-size: .8rem; }
 @media (max-width: 930px) { .imagery-attribution { bottom: 45px; } }
 @media (max-width: 690px) { .imagery-attribution { right: 10px; bottom: 104px; } }
+.forecast-source a { color: #9edfd5; }

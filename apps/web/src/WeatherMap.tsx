@@ -5,14 +5,15 @@ import type { FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { RasterOverlay } from "./imagery";
-import { SOFIA, type Location } from "./weather";
+import type { Location } from "./weather";
 
 setWorkerUrl(workerUrl);
 
 const CAMERA_ZOOM = 9;
+const REGION_CENTER: [number, number] = [25.3, 42.75];
 
 interface Props {
-  location: Location;
+  location: Location | null;
   features: FeatureCollection;
   imagery?: RasterOverlay;
   onLocation: (location: Location) => void;
@@ -35,7 +36,7 @@ export function WeatherMap(props: Props) {
     let instance: Map;
     try {
       instance = new Map({
-        container: element.current, center: [SOFIA.longitude, SOFIA.latitude], zoom: CAMERA_ZOOM,
+        container: element.current, center: REGION_CENTER, zoom: 6,
         style: "https://tiles.openfreemap.org/styles/positron", attributionControl: false,
         maxZoom: 16,
       });
@@ -47,7 +48,7 @@ export function WeatherMap(props: Props) {
     instance.addControl(new AttributionControl({ compact: true }), "bottom-right");
     const dot = document.createElement("div");
     dot.className = "map-marker";
-    marker.current = new Marker({ element: dot }).setLngLat([SOFIA.longitude, SOFIA.latitude]).addTo(instance);
+    marker.current = new Marker({ element: dot });
     let mapLoaded = false;
     const fallbackTimer = window.setTimeout(() => {
       if (!mapLoaded) {
@@ -138,9 +139,12 @@ export function WeatherMap(props: Props) {
   }, [props.imagery, styleRevision]);
 
   useEffect(() => {
+    if (!props.location || !map.current) return;
     const center: [number, number] = [props.location.longitude, props.location.latitude];
-    marker.current?.setLngLat(center);
-    map.current?.easeTo({ center, duration: 420, essential: false });
+    marker.current?.setLngLat(center).addTo(map.current);
+    map.current.easeTo({
+      center, zoom: Math.max(CAMERA_ZOOM, map.current.getZoom()), duration: 420, essential: false,
+    });
   }, [props.location]);
 
   return <>
@@ -153,7 +157,8 @@ export function WeatherMap(props: Props) {
       <button title="Zoom in" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={19}/></button>
       <button title="Zoom out" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={19}/></button>
       <button title="Center map" aria-label="Center map" onClick={() => map.current?.easeTo({
-        center: [props.location.longitude, props.location.latitude], zoom: CAMERA_ZOOM,
+        center: props.location ? [props.location.longitude, props.location.latitude] : REGION_CENTER,
+        zoom: props.location ? CAMERA_ZOOM : 6,
       })}><LocateFixed size={18}/></button>
     </div>
   </>;

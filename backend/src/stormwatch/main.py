@@ -1,9 +1,10 @@
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import cast
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -23,8 +24,11 @@ from stormwatch.config.settings import Settings
 from stormwatch.domain.models import ErrorResponse, Health
 from stormwatch.persistence.database import make_engine
 from stormwatch.persistence.models import Device
+from stormwatch.providers.base import ForecastProvider
+from stormwatch.providers.open_meteo.adapter import OpenMeteoForecastProvider
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
+from stormwatch.services.forecast_only import ForecastOnlyWeather
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -41,6 +45,7 @@ def create_app(
     weather: WeatherService | None = None,
     layers: LayerCatalog | None = None,
     telemetry: RuntimeTelemetry | None = None,
+    forecast_provider: ForecastProvider | None = None,
 ) -> FastAPI:
     config = settings or Settings()
     default_telemetry = telemetry or TelemetryRuntime(export=False).telemetry
@@ -49,12 +54,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.weather = weather
         app.state.layers = layers
-        if weather is None:
+        if weather is None and not config.live_forecasts:
             try:
                 app.state.weather = FixtureWeatherService(config.fixture_dir)
             except (OSError, ValidationError):
                 logger.error("Weather fixture initialization failed")
-        if layers is None:
+        if layers is None and not config.live_forecasts:
             try:
                 app.state.layers = FixtureLayerCatalog(config.fixture_dir)
             except (OSError, ValidationError):
@@ -66,30 +71,35 @@ def create_app(
             TelemetryRuntime(export=True) if config.export_telemetry and telemetry is None else None
         )
         app.state.telemetry = runtime.telemetry if runtime else default_telemetry
-        redis = None
-        try:
+        async with AsyncExitStack() as resources:
+            if config.live_forecasts:
+                provider = forecast_provider
+                if provider is None:
+                    client = await resources.enter_async_context(httpx.AsyncClient())
+                    provider = OpenMeteoForecastProvider(client)
+                live_weather = ForecastOnlyWeather(provider)
+                app.state.weather = live_weather
+                app.state.layers = live_weather
+            if engine is not None:
+                resources.callback(engine.dispose)
+            if runtime is not None:
+                resources.callback(runtime.shutdown)
             if engine is not None:
                 app.state.telemetry.observe_provider_freshness(engine)
-            if config.redis_url:
+            if config.redis_url and not config.live_forecasts:
                 redis = Redis.from_url(
                     config.redis_url,
                     socket_connect_timeout=0.2,
                     socket_timeout=0.2,
                     retry=Retry(NoBackoff(), 0),
                 )
+                resources.callback(redis.close)
                 cache = RedisWeatherCache(redis, config.cache_namespace, config.cache_key)
                 if app.state.weather is not None:
                     app.state.weather = CachedWeather(app.state.weather, cache)
                 if app.state.layers is not None:
                     app.state.layers = CachedLayers(app.state.layers, cache)
             yield
-        finally:
-            if redis is not None:
-                redis.close()
-            if runtime is not None:
-                runtime.shutdown()
-            if engine is not None:
-                engine.dispose()
 
     app = FastAPI(
         title="StormWatch",
@@ -136,7 +146,7 @@ def create_app(
     @app.get("/ready", responses={503: {"model": ErrorResponse}})
     def ready(request: Request) -> Health:
         if request.app.state.weather is None or request.app.state.layers is None:
-            raise ApiError(503, "NOT_READY", "Weather fixtures are unavailable")
+            raise ApiError(503, "NOT_READY", "Weather services are unavailable")
         engine = cast(Engine | None, request.app.state.database)
         if engine is not None:
             try:

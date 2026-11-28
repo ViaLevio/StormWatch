@@ -31,3 +31,6 @@ class Settings:
     export_telemetry: bool = field(
         default_factory=lambda: bool(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
     )
+    live_forecasts: bool = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_LIVE_FORECASTS") == "1"
+    )

@@ -11,7 +11,7 @@ type CatalogState =
   | { location: Location; catalog: LayerCatalog }
   | { location: Location; failed: true };
 
-export function useImagery(location: Location) {
+export function useImagery(location: Location | null) {
   const [state, setState] = useState<CatalogState>();
   const [layerId, setLayerId] = useState("");
   const [frameIndex, setFrameIndex] = useState<number>();
@@ -19,6 +19,7 @@ export function useImagery(location: Location) {
   const [, setExpiryTick] = useState(0);
 
   useEffect(() => {
+    if (!location) return;
     const abort = new AbortController();
     getLayers(location, abort.signal).then(
       (catalog) => { if (!abort.signal.aborted) setState({ location, catalog }); },
@@ -36,7 +37,7 @@ export function useImagery(location: Location) {
   const selected = frames[index];
   const attribution = selected?.frame.source.attribution || layer?.attribution || "";
   const now = Date.now();
-  const raster = selected ? rasterFrame(selected.frame, location, now) : undefined;
+  const raster = selected && location ? rasterFrame(selected.frame, location, now) : undefined;
   const rasterUrl = raster?.status === "ready" ? raster.url : undefined;
   const rasterBounds = raster?.status === "ready" ? raster.bounds : undefined;
   const overlay = useMemo<RasterOverlay | undefined>(
@@ -55,7 +56,7 @@ export function useImagery(location: Location) {
 
   return {
     overlay, selected, attribution, frames, index, layer, layers, raster, catalog,
-    loading: !current, failed: !!(current && "failed" in current),
+    loading: location !== null && !current, failed: !!(current && "failed" in current),
     retry: () => { setState(undefined); setRetry((count) => count + 1); },
     selectLayer: (id: string) => { setLayerId(id); setFrameIndex(undefined); },
     selectFrame: setFrameIndex,
@@ -78,7 +79,9 @@ export function ImageryControls({ imagery }: { imagery: ReturnType<typeof useIma
     {imagery.failed && <p className="empty" role="alert">Imagery catalog unavailable.{" "}
       <button className="text-button" onClick={imagery.retry}>Retry</button>
     </p>}
-    {catalog && !layers.length && <p className="empty">No imagery layers for this location.</p>}
+    {catalog && !layers.length && <p className="empty" role="status">
+      {catalog.partial ? "Imagery sources are unavailable." : "No imagery layers for this location."}
+    </p>}
     {!!layers.length && <>
       <label className="imagery-picker">Imagery layer
         <select value={layer?.id ?? ""} onChange={(event) => imagery.selectLayer(event.target.value)}>

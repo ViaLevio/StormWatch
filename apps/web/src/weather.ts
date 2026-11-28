@@ -42,7 +42,7 @@ export interface Summary {
   partial: boolean;
   current: { stale: boolean; observation: (Conditions & { observedAt: string }) | null };
   forecast: { forecasts: (Conditions & { validAt: string })[] };
-  hazards: { hazards: Hazard[] };
+  hazards: { hazards: Hazard[]; partial?: boolean };
 }
 
 export interface Warnings {
@@ -112,4 +112,20 @@ async function readJson<Result>(request: typeof fetch, url: string, signal: Abor
   const response = await request(url, { signal });
   if (!response.ok) throw new Error("Weather endpoint unavailable");
   return response.json();
+}
+
+export function getDeviceLocation(
+  geolocation: Pick<Geolocation, "getCurrentPosition">,
+): Promise<Location> {
+  return new Promise((resolve, reject) => {
+    geolocation.getCurrentPosition(
+      ({ coords }) => resolve({
+        latitude: Number(coords.latitude.toFixed(4)),
+        longitude: Number(coords.longitude.toFixed(4)),
+        name: "Your location",
+      }),
+      reject,
+      { timeout: 8000, maximumAge: 60000 },
+    );
+  });
 }
