@@ -1045,6 +1045,7 @@ dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
     { name = "geoalchemy2" },
+    { name = "httpx" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1058,7 +1059,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "defusedxml" },
-    { name = "httpx" },
     { name = "jsonschema" },
     { name = "mypy" },
     { name = "openapi-spec-validator" },
@@ -1072,6 +1072,7 @@ requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "fastapi", specifier = "==0.165.0" },
     { name = "geoalchemy2", specifier = "==0.21.0" },
+    { name = "httpx", specifier = "==0.28.1" },
     { name = "opentelemetry-api", specifier = "==1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },
@@ -1085,7 +1086,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "defusedxml", specifier = "==0.7.1" },
-    { name = "httpx", specifier = "==0.28.1" },
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "mypy", specifier = "==1.16.1" },
     { name = "openapi-spec-validator", specifier = "==0.7.2" },

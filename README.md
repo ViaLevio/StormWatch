@@ -37,6 +37,7 @@ implementation and acceptance criteria.
 - [x] **A3 · Fixture API and installation services.** Add hazard pagination, device registration, consented location management, alert preferences, and protected provider status. Verify installation credential isolation.
 - [x] **A4 · Runtime foundation.** Add optional Redis caching and OpenTelemetry export, structured logs, and ingestion locks and run reporting. The delivery suite passed 27 backend tests against PostGIS and Redis.
 - [ ] **A5 · Live adapter integration and staging.** Wire in Agent 3 services, validate recorded and live responses against v1, and publish the staging handoff.
+  - [ ] Register Open-Meteo with the v1 forecast API and verify partial forecast coverage end to end.
 
 ### Agent 2 · iOS application
 
@@ -55,6 +56,10 @@ implementation and acceptance criteria.
 
 - [ ] **C1 · Provider feasibility sign-off.** Finish authorized MeteoAlarm validation, coverage checks, and production license and storage decisions. Initial access probes are complete.
 - [ ] **C2 · Provider adapters and normalization.** Implement typed, independently testable adapters for satellite, forecast, radar, and warning data.
+  - [x] Open-Meteo hourly forecast adapter, offline contract tests, and one Sofia live smoke test. [Provider handoff](docs/providers/open-meteo.md#c2-forecast-adapter)
+  - [ ] EUMETSAT satellite product and frame adapter.
+  - [ ] RainViewer or an approved radar provider adapter.
+  - [ ] MeteoAlarm official-warning adapter after authorized access is available.
 - [ ] **C3 · EUMETSAT tile delivery.** Supply georeferenced satellite frames, validate map alignment, and document attribution and usage limits. The initial Bulgaria WMS frame was retrieved.
 - [ ] **C4 · Radar, forecasts, and warning delivery.** Supply historical radar descriptors, normalized forecasts, and official warning geometry and severity.
 - [ ] **C5 · Geospatial hazard intelligence.** Implement and test deterministic hazard rules, spatial matching, and quality checks.

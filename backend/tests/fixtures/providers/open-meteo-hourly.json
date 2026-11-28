@@ -1,0 +1,20 @@
+{
+  "latitude": 42.7,
+  "longitude": 23.3,
+  "timezone": "GMT",
+  "utc_offset_seconds": 0,
+  "hourly_units": {
+    "time": "iso8601",
+    "temperature_2m": "°C",
+    "precipitation": "mm",
+    "wind_speed_10m": "km/h",
+    "visibility": "m"
+  },
+  "hourly": {
+    "time": ["2026-11-28T09:00", "2026-11-28T10:00", "2026-11-28T11:00", "2026-11-28T12:00"],
+    "temperature_2m": [4.8, 5.3, null, 7],
+    "precipitation": [0, 1.4, null, 0],
+    "wind_speed_10m": [6.2, 7.9, 8.4, 10.1],
+    "visibility": [5800, 850, null, 17000]
+  }
+}
