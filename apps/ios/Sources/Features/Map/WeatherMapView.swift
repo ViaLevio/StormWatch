@@ -66,7 +66,7 @@ struct WeatherMapView: View {
         }
         .sheet(item: $featureDetails) { feature in
             NavigationStack {
-                MapWeatherFeatureDetails(feature: feature)
+                MapWeatherFeatureDetails(feature: feature, temperatureScale: model.preferences.temperatureScale)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { featureDetails = nil }
@@ -190,7 +190,12 @@ struct WeatherMapView: View {
             VStack(alignment: .leading, spacing: 4) {
                 switch model.selection {
                 case .device: Label("Current location", systemImage: "location.fill")
-                case .manual: Label("Selected location", systemImage: "mappin")
+                case .manual(let point):
+                    if let saved = model.preferences.savedLocation(at: point) {
+                        Label(saved.name, systemImage: "mappin")
+                    } else {
+                        Label("Selected location", systemImage: "mappin")
+                    }
                 case .sofiaDemo: Label("Sofia demo location", systemImage: "mappin")
                 case nil: Text("Choose a location")
                 }
@@ -245,11 +250,12 @@ struct WeatherMapView: View {
                     .accessibilityIdentifier("select-map-center")
                 Menu {
                     Button("Enter Coordinates", action: editLocation)
-                    Picker("Temperature", selection: Binding(
+                    Picker("Measurement units", selection: Binding(
                         get: { model.preferences.temperatureScale }, set: { model.preferences.temperatureScale = $0 }
                     )) {
-                        Text("Celsius").tag(TemperatureScale.celsius)
-                        Text("Fahrenheit").tag(TemperatureScale.fahrenheit)
+                        ForEach(TemperatureScale.allCases) { scale in
+                            Text(scale.label).tag(scale)
+                        }
                     }
                 } label: {
                     Image(systemName: "slider.horizontal.3")

@@ -22,7 +22,7 @@ struct MockWeatherAPIClient: WeatherAPIClient {
         guard location.isInDemoCoverage else { return try fixture("hazards-empty.json") }
 
         let response: HazardResponse = try fixture("hazards.json")
-        let pageSize = 50
+        let pageSize = HazardResponse.maximumPageSize
         let end = offset + pageSize
         return HazardResponse(
             stale: response.stale, partial: response.partial, unavailableSources: response.unavailableSources,

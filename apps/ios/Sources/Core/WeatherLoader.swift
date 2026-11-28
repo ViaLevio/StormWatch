@@ -32,9 +32,9 @@ final class WeatherLoader<Value: Sendable> {
                 state = lastCompletedState
                 return
             } else if (error as? URLError)?.code == .notConnectedToInternet {
-                lastCompletedState = .failed("You’re offline. Check your connection and try again.")
+                lastCompletedState = .failed(String(localized: "You’re offline. Check your connection and try again."))
             } else if error is URLError {
-                lastCompletedState = .failed("Couldn’t reach the weather service. Try again.")
+                lastCompletedState = .failed(String(localized: "Couldn’t reach the weather service. Try again."))
             } else {
                 lastCompletedState = .failed(error.localizedDescription)
             }

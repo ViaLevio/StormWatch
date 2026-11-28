@@ -35,6 +35,7 @@ private struct WeatherHome: View {
         case overview
         case map
         case layers
+        case settings
     }
 
     let client: any WeatherAPIClient
@@ -79,6 +80,14 @@ private struct WeatherHome: View {
                 Label("Layers", systemImage: "square.3.layers.3d")
             }
             .tag(Tab.layers)
+
+            NavigationStack {
+                WeatherSettingsView(model: locationModel) { selectedTab = .overview }
+            }
+            .tabItem {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .tag(Tab.settings)
         }
         .task { locationModel.start() }
         .sheet(isPresented: $isEnteringCoordinates) {
