@@ -15,6 +15,59 @@ feasibility checks. The backend now serves the v1 weather API from synthetic fix
 | `infrastructure` | Local Compose with backend, PostGIS and Redis |
 | `docs` | Architecture, provider evidence and workstream handoffs |
 
+## Project checklist
+
+Updated 28 November 2026. Checked items have been delivered at the scope
+described. The [three agent plans](docs/agent-tasks) retain the detailed
+implementation and acceptance criteria.
+
+### Phase 0 foundation
+
+- [x] **SW-001** Set up the monorepo, Compose development stack, and iOS and admin scaffolds.
+- [x] **SW-002** Establish OpenAPI 3.1, shared schemas and fixtures, typed provider interfaces, and architecture decisions.
+- [x] **SW-003 and SW-004 initial probes** Retrieve an EUMETView Bulgaria frame, Open-Meteo forecasts, and RainViewer historical tiles. Check the MeteoAlarm public catalog and confirm that Bulgaria warnings require authorization. [Provider evidence](docs/providers/feasibility-matrix.md)
+- [x] **SW-005** Set up Backend, Contracts, iOS, Admin, and Security CI. All five workflows passed on the [web starter baseline](https://github.com/ViaLevio/StormWatch/tree/fce5298a30c040345d013855d377d003c7a2e400).
+
+### Agent 1 · Backend and platform
+
+[Agent 1 plan](docs/agent-tasks/agent-1-backend-platform.md)
+
+- [x] **A1 · Platform scaffold.** Serve the seven v1 weather routes from Sofia fixtures, with health and readiness checks, request IDs, and structured errors.
+- [x] **A2 · PostGIS persistence.** Add the nine-table migration, typed repositories, and spatial queries for point coverage, distance in meters, and antimeridian bounds.
+- [x] **A3 · Fixture API and installation services.** Add hazard pagination, device registration, consented location management, alert preferences, and protected provider status. Verify installation credential isolation.
+- [x] **A4 · Runtime foundation.** Add optional Redis caching and OpenTelemetry export, structured logs, and ingestion locks and run reporting. The delivery suite passed 27 backend tests against PostGIS and Redis.
+- [ ] **A5 · Live adapter integration and staging.** Wire in Agent 3 services, validate recorded and live responses against v1, and publish the staging handoff.
+
+### Agent 2 · iOS application
+
+[Agent 2 plan](docs/agent-tasks/agent-2-ios-application.md)
+
+- [x] **Phase 0 iOS scaffold.** Add the SwiftUI entry point, XcodeGen configuration, and CI build.
+- [ ] **B1 · App foundation.** Build feature navigation, view models, typed weather decoding, mock and staging clients, and their tests.
+- [ ] **B2 · MapLibre and geolocation.** Add the native map, location permission flow, manual location selection, radius controls, and saved map preferences.
+- [ ] **B3 · Weather layers and time controls.** Render hazard and warning geometry, radar and satellite frames, attribution, and freshness states.
+- [ ] **B4 · Weather dashboard and settings.** Add conditions, forecasts, hazard details, saved locations, alert preferences, and accessibility.
+- [ ] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
+
+### Agent 3 · Weather intelligence
+
+[Agent 3 plan](docs/agent-tasks/agent-3-weather-intelligence.md)
+
+- [ ] **C1 · Provider feasibility sign-off.** Finish authorized MeteoAlarm validation, coverage checks, and production license and storage decisions. Initial access probes are complete.
+- [ ] **C2 · Provider adapters and normalization.** Implement typed, independently testable adapters for satellite, forecast, radar, and warning data.
+- [ ] **C3 · EUMETSAT tile delivery.** Supply georeferenced satellite frames, validate map alignment, and document attribution and usage limits. The initial Bulgaria WMS frame was retrieved.
+- [ ] **C4 · Radar, forecasts, and warning delivery.** Supply historical radar descriptors, normalized forecasts, and official warning geometry and severity.
+- [ ] **C5 · Geospatial hazard intelligence.** Implement and test deterministic hazard rules, spatial matching, and quality checks.
+- [ ] **C6 · Scheduled ingestion and resilience.** Add provider jobs, retries, idempotent writes, replay fixtures, and the integration handoff. The backend scheduling interfaces are available.
+
+### Web client and admin
+
+- [x] **Browser weather map starter.** Add the Sofia map, location selection, current conditions, forecasts, and hazard and warning controls. Verify desktop and mobile behavior in Chrome and pass the four web tests and production build. [Web setup](apps/web/README.md)
+- [x] **Local web API mode.** Verify that the browser displays summary and warning responses from the local FastAPI fixture backend.
+- [ ] **Web radar and satellite controls.** Read the v1 layer catalog, select frames, and show timestamps, attribution, and imagery availability.
+- [ ] **Web CI and hosting.** Add dedicated web checks and verify a hosted deployment.
+- [ ] **Admin provider dashboard.** Connect the existing scaffold to the protected provider-status endpoint.
+
 ## Local development
 
 Use Python 3.12 with uv, Node.js 22 or newer and Docker Compose v2. See the
