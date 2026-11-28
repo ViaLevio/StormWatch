@@ -23,7 +23,7 @@ dev = [
     "jsonschema==4.26.0",
     "mypy==1.16.1",
     "openapi-spec-validator==0.7.2",
-    "pip-audit==2.9.0",
+    "pip-audit==2.10.1",
     "pytest==9.2.0",
     "ruff==0.12.2",
 ]
