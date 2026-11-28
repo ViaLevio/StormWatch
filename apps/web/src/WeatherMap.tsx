@@ -1,26 +1,41 @@
-import { Map, Marker, AttributionControl, setWorkerUrl, type GeoJSONSource, type MapSourceDataEvent } from "maplibre-gl";
+import {
+  Map, Marker, AttributionControl, setWorkerUrl, type ExpressionSpecification,
+  type GeoJSONSource, type MapSourceDataEvent,
+} from "maplibre-gl";
 import { Minus, Plus, LocateFixed } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { GoogleWeatherMap } from "./GoogleWeatherMap";
 import type { RasterOverlay } from "./imagery";
-import type { Location } from "./weather";
+import { hazardLevels, selectMapHazard, type Location } from "./weather";
 
 setWorkerUrl(workerUrl);
 
 const CAMERA_ZOOM = 9;
 const REGION_CENTER: [number, number] = [25.3, 42.75];
 
-interface Props {
+export interface WeatherMapProps {
   location: Location | null;
   features: FeatureCollection;
+  visibleIds: ReadonlySet<string>;
   imagery?: RasterOverlay;
   onLocation: (location: Location) => void;
   onHazard: (id: string) => void;
 }
 
-export function WeatherMap(props: Props) {
+export function WeatherMap(props: WeatherMapProps) {
+  const [googleUnavailable, setGoogleUnavailable] = useState(false);
+  const handleGoogleUnavailable = useCallback(() => setGoogleUnavailable(true), []);
+  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  if (apiKey && !googleUnavailable) {
+    return <GoogleWeatherMap {...props} apiKey={apiKey} onUnavailable={handleGoogleUnavailable} />;
+  }
+  return <OpenWeatherMap {...props} googleUnavailable={googleUnavailable} />;
+}
+
+function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean }) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
   const marker = useRef<Marker | null>(null);
@@ -62,15 +77,23 @@ export function WeatherMap(props: Props) {
     instance.on("style.load", () => {
       mapLoaded = true;
       instance.addSource("weather", { type: "geojson", data: latest.current.features });
-      const color: ["match", ["get", string], string, string, string] =
-        ["match", ["get", "origin"], "OFFICIAL", "#a03bb6", "#dd8628"];
+      const color: ExpressionSpecification = [
+        "match", ["get", "severity"], "MODERATE", hazardLevels.MODERATE,
+        "HIGH", hazardLevels.HIGH, "CRITICAL", hazardLevels.CRITICAL, "#70849e",
+      ];
       instance.addLayer({ id: "weather-fill", type: "fill", source: "weather", paint: {
-        "fill-color": color, "fill-opacity": 0.19,
-      } });
-      instance.addLayer({ id: "weather-line", type: "line", source: "weather", paint: {
-        "line-color": color, "line-width": 2,
-        "line-dasharray": [2, 2],
-      } });
+        "fill-color": color, "fill-opacity": 0.25,
+      }, layout: { "fill-sort-key": ["get", "rank"] } });
+      instance.addLayer({
+        id: "weather-risk-line", type: "line", source: "weather",
+        filter: ["==", ["get", "origin"], "APP_GENERATED"],
+        paint: { "line-color": color, "line-width": 2, "line-dasharray": [2, 2] },
+      });
+      instance.addLayer({
+        id: "weather-warning-line", type: "line", source: "weather",
+        filter: ["==", ["get", "origin"], "OFFICIAL"],
+        paint: { "line-color": color, "line-width": 2 },
+      });
       instance.addLayer({ id: "weather-points", type: "circle", source: "weather",
         filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-color": color, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
@@ -78,11 +101,14 @@ export function WeatherMap(props: Props) {
       setStyleRevision((version) => version + 1);
     });
     instance.on("click", (event) => {
-      const hit = instance.getLayer("weather-fill") && instance.queryRenderedFeatures(event.point, {
-        layers: ["weather-points", "weather-line"],
-      })[0];
-      if (hit?.properties.id) {
-        latest.current.onHazard(String(hit.properties.id));
+      const id = instance.getLayer("weather-fill") && selectMapHazard(
+        instance.queryRenderedFeatures(event.point, {
+          layers: ["weather-points", "weather-warning-line", "weather-risk-line", "weather-fill"],
+        }).map((feature) => feature.properties),
+        latest.current.visibleIds,
+      );
+      if (id) {
+        latest.current.onHazard(id);
       } else {
         const point = event.lngLat.wrap();
         latest.current.onLocation({ latitude: Number(point.lat.toFixed(5)), longitude: Number(point.lng.toFixed(5)) });
@@ -149,7 +175,9 @@ export function WeatherMap(props: Props) {
 
   return <>
     <div ref={element} className="map-canvas" aria-label="Interactive weather map" />
-    {message && <div className="map-message" role="status">{message}</div>}
+    {(message || props.googleUnavailable) && <div className="map-message" role="status">
+      {message || "Google Maps could not load. Showing OpenFreeMap."}
+    </div>}
     {props.imagery && <div className="imagery-attribution">{props.imagery.attribution}</div>}
     {failedImagery === props.imagery && props.imagery &&
       <div className="map-message" role="status">Imagery tiles are unavailable for this frame.</div>}

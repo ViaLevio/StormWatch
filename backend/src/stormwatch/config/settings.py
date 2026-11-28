@@ -34,3 +34,6 @@ class Settings:
     live_forecasts: bool = field(
         default_factory=lambda: os.environ.get("STORMWATCH_LIVE_FORECASTS") == "1"
     )
+    live_hazard_map: bool = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_LIVE_HAZARD_MAP") == "1"
+    )

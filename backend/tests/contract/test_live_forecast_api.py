@@ -87,3 +87,46 @@ def test_opt_in_forecast_api_serves_device_coordinates_outside_sofia() -> None:
             assert failure.json()["code"] == "WEATHER_UNAVAILABLE"
 
     asyncio.run(check())
+
+
+def test_live_overlay_routes_are_independent_from_point_forecast() -> None:
+    from stormwatch.domain.models import HazardResponse, HazardType, WarningResponse
+    from stormwatch.services.weather import WeatherQuery
+
+    class Risk:
+        async def hazards(self, query: WeatherQuery, types: list[HazardType]) -> HazardResponse:
+            assert query.radius_km == 25
+            assert types == [HazardType.SNOW]
+            return HazardResponse(hazards=[], stale=False, partial=False)
+
+    class Warnings:
+        async def warnings(self, query: WeatherQuery) -> WarningResponse:
+            assert query.latitude == POINT["latitude"]
+            raise ProviderUnavailable("fixture warning outage")
+
+    async def check() -> None:
+        provider = StubForecast()
+        provider.failure = ProviderUnavailable("fixture point forecast outage")
+        app = create_app(
+            Settings(live_forecasts=True),
+            forecast_provider=provider,
+            risk_provider=Risk(),
+            warning_provider=Warnings(),
+        )
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
+            ) as client,
+        ):
+            params = {**POINT, "radiusKm": 25}
+            forecast = await client.get("/api/v1/weather/summary", params=params)
+            assert forecast.status_code == 503
+            risk = await client.get("/api/v1/weather/hazards", params={**params, "types": "SNOW"})
+            assert risk.status_code == 200 and not risk.json()["partial"]
+            warnings = await client.get("/api/v1/weather/warnings", params=params)
+            assert warnings.status_code == 200 and warnings.json()["partial"]
+            assert warnings.json()["unavailableSources"] == ["official warnings"]
+
+    asyncio.run(check())

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity, ChevronRight, CloudRain, CloudSun, Eye, Layers3, LocateFixed,
-  MapPin, Radio, ShieldAlert, Thermometer, TriangleAlert, Wind, X, Zap,
+  Activity, ChevronRight, CloudRain, CloudSun, Eye, LocateFixed,
+  MapPin, Radio, Thermometer, TriangleAlert, Wind, X, Zap,
 } from "lucide-react";
 import { apiMode, getWeather } from "./data";
+import { HazardIcon, HazardLegend } from "./HazardLegend";
 import { ImageryControls, useImagery } from "./ImageryControls";
 import { WeatherMap } from "./WeatherMap";
 import {
-  coversDemo, displayTime, getDeviceLocation, hazardTitle, mapFeatures, SOFIA,
+  coversDemo, displayEventTime, displayTime, getDeviceLocation, hazardLevels, hazardTitle, hazardTypes, mapFeatures, SOFIA,
   type Hazard, type Location,
 } from "./weather";
 import "./theme.css";
@@ -19,7 +20,8 @@ function Dashboard() {
   const [weather, setWeather] = useState<Awaited<ReturnType<typeof getWeather>>>();
   const [showHazards, setShowHazards] = useState(true);
   const [showWarnings, setShowWarnings] = useState(true);
-  const [selected, setSelected] = useState<string>();
+  const [types, setTypes] = useState(() => new Set(Object.keys(hazardTypes)));
+  const [selected, setSelected] = useState<{ id: string; onMap: boolean }>();
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -86,18 +88,23 @@ function Dashboard() {
   const events = useMemo(() => {
     const warnings = weather?.warnings.features.map((feature) => feature.properties) ?? [];
     const warningsById = new Set(warnings.map((warning) => warning.id));
-    const hazards = weather?.summary.hazards.hazards.filter((hazard) => !warningsById.has(hazard.id)) ?? [];
+    const hazards = weather?.hazards.hazards.filter((hazard) => !warningsById.has(hazard.id)) ?? [];
     return [...warnings, ...hazards];
   }, [weather]);
-  const features = useMemo(() => mapFeatures(events, showHazards, showWarnings), [events, showHazards, showWarnings]);
+  const features = useMemo(() => mapFeatures(events, showHazards, showWarnings, types), [events, showHazards, showWarnings, types]);
   const visibleIds = new Set(features.features.map((feature) => feature.properties?.id));
   const visibleEvents = events.filter((event) => visibleIds.has(event.id));
-  const active = visibleEvents.find((event) => event.id === selected);
+  const active = visibleEvents.find((event) => event.id === selected?.id);
   const observation = weather?.summary.current.observation;
   const forecasts = weather?.summary.forecast.forecasts ?? [];
   const nextForecast = forecasts[0];
   const featuredTemperature = observation?.temperatureC ?? (!observation ? nextForecast?.temperatureC : null);
-  const alertsUnavailable = weather?.summary.hazards.partial || weather?.warnings.partial;
+  const riskAvailability = weather?.hazards.partial || weather?.hazards.stale
+    ? weather.hazards.hazards.length ? "Forecast risk data may be incomplete or delayed." : "Forecast risk data is unavailable."
+    : "";
+  const warningAvailability = weather?.warnings.partial || weather?.warnings.stale
+    ? weather.warnings.features.length ? "Official warnings may be incomplete or delayed." : "Official warnings are unavailable for this location."
+    : "";
   const pointLabel = location?.name ?? (location ? "Selected location" : "Choose a location");
   const outsideDemo = Boolean(location && !apiMode && !coversDemo(location));
   const synthetic = !apiMode || observation?.source.provider === "fixture" ||
@@ -113,7 +120,8 @@ function Dashboard() {
 
     <main className="dashboard">
       <section className="map-panel" aria-label="Weather map">
-        <WeatherMap location={location} features={features} imagery={imagery.overlay} onLocation={chooseLocation} onHazard={setSelected} />
+        <WeatherMap location={location} features={features} visibleIds={visibleIds} imagery={imagery.overlay}
+          onLocation={chooseLocation} onHazard={(id) => setSelected({ id, onMap: true })} />
         <div className="map-toolbar">
           <div className="location-caption">
             <MapPin size={19} />
@@ -126,14 +134,15 @@ function Dashboard() {
           </div>
           {locationMessage && <p role="status" className="location-notice">{locationMessage}</p>}
         </div>
-        <div className="map-legend" aria-label="Map legend">
-          <span><i className="hazard-dot"/> Hazard</span><span><i className="warning-dot"/> Official warning</span>
-        </div>
-        <fieldset className="layers">
-          <legend><Layers3 size={16} /> Map layers</legend>
-          <label><span className="hazard-dot" /> Hazards <input type="checkbox" checked={showHazards} onChange={(event) => setShowHazards(event.target.checked)} /></label>
-          <label><span className="warning-dot" /> Official warnings <input type="checkbox" checked={showWarnings} onChange={(event) => setShowWarnings(event.target.checked)} /></label>
-        </fieldset>
+        <HazardLegend types={types} onType={(type) => setTypes((previous) => {
+          const next = new Set(previous);
+          if (next.has(type)) next.delete(type);
+          else next.add(type);
+          return next;
+        })} showRisk={showHazards} onRisk={setShowHazards} showWarnings={showWarnings} onWarnings={setShowWarnings} />
+        {active && selected?.onMap && <div className="map-event">
+          <EventDetails event={active} onClose={() => setSelected(undefined)} />
+        </div>}
       </section>
 
       <aside className="weather-sidebar" aria-label="Weather details">
@@ -185,19 +194,27 @@ function Dashboard() {
           <div className="section-title">
             <h2>Hazards & warnings</h2><span className="count">{visibleEvents.length}</span>
           </div>
-          {weather && !visibleEvents.length && <p className="empty">{alertsUnavailable ? "Hazard and warning data is unavailable." : "No events on the selected layers."}</p>}
+          {showWarnings && warningAvailability && <p className="empty" role="status">{warningAvailability}</p>}
+          {showHazards && riskAvailability && <p className="empty" role="status">{riskAvailability}</p>}
+          {weather && showWarnings && !weather.warnings.partial && !synthetic && (
+            <p className="empty">Official warnings can be delayed. Check <a href="https://meteoalarm.org/en/" target="_blank" rel="noreferrer">MeteoAlarm</a> for the latest.</p>
+          )}
+          {weather && !visibleEvents.length && ((!warningAvailability && showWarnings) || (!riskAvailability && showHazards) || (!showWarnings && !showHazards)) &&
+            <p className="empty">No events to show with the selected filters.</p>}
+          {active && !selected?.onMap && <EventDetails event={active} onClose={() => setSelected(undefined)} />}
           <ul className="event-list">
             {visibleEvents.map((event) => <li key={event.id}>
-              <button className={event.id === selected ? "event selected" : "event"} onClick={() => setSelected(event.id)} aria-pressed={event.id === selected}>
-                <span className={event.origin === "OFFICIAL" ? "event-icon official" : "event-icon"}>
-                  {event.origin === "OFFICIAL" ? <ShieldAlert size={18} /> : event.type === "FOG" ? <Wind size={18} /> : <CloudRain size={18} />}
+              <button className={event.id === selected?.id ? "event selected" : "event"}
+                onClick={() => setSelected({ id: event.id, onMap: false })} aria-pressed={event.id === selected?.id}>
+                <span className="event-icon" style={{ color: hazardLevels[event.severity as keyof typeof hazardLevels] }}>
+                  <HazardIcon type={event.type} size={18} />
                 </span>
-                <span className="event-body"><strong>{hazardTitle(event.type)}</strong><small>{event.origin === "OFFICIAL" ? "Official warning" : hazardTitle(event.status)}</small></span>
+                <span className="event-body"><strong>{hazardTypes[event.type as keyof typeof hazardTypes] ?? hazardTitle(event.type)}</strong>
+                  <small>{event.origin === "OFFICIAL" ? "Official warning" : "Forecast risk"} · {hazardTitle(event.severity)}</small></span>
                 <ChevronRight size={16} className="event-arrow" />
               </button>
             </li>)}
           </ul>
-          {active && <EventDetails event={active} onClose={() => setSelected(undefined)} />}
         </section>
         <ImageryControls imagery={imagery} />
         {observation && <footer className="source">Source · {observation.source.attribution}</footer>}
@@ -207,18 +224,37 @@ function Dashboard() {
 }
 
 function EventDetails({ event, onClose }: { event: Hazard; onClose: () => void }) {
-  return <div className="event-details">
-    <div className="section-title"><h3>{hazardTitle(event.type)}</h3><button className="icon-button" aria-label="Close event details" onClick={onClose}><X size={17}/></button></div>
+  const warningUrl = warningSourceLink(event);
+  const title = hazardTypes[event.type as keyof typeof hazardTypes] ?? hazardTitle(event.type);
+  return <article className="event-details" aria-label={title}>
+    <div className="section-title"><h3>{title}</h3><button className="icon-button" aria-label="Close event details" onClick={onClose}><X size={17}/></button></div>
     <dl>
+      <div><dt>Product</dt><dd>{event.origin === "OFFICIAL" ? "Official warning" : "Forecast risk"}</dd></div>
       <div><dt>Status</dt><dd>{hazardTitle(event.status)}</dd></div>
       <div><dt>Risk</dt><dd>{hazardTitle(event.severity)}</dd></div>
-      <div><dt>Starts</dt><dd>{displayTime(event.startsAt)}</dd></div>
+      {event.origin === "OFFICIAL" && event.issuedAt && <div><dt>Issued</dt><dd>{displayEventTime(event.issuedAt)}</dd></div>}
+      <div><dt>Starts</dt><dd>{displayEventTime(event.startsAt)}</dd></div>
+      {event.endsAt && <div><dt>Ends</dt><dd>{displayEventTime(event.endsAt)}</dd></div>}
       {event.issuer && <div><dt>Issuer</dt><dd>{event.issuer}</dd></div>}
       {event.authoritySeverity && <div><dt>Authority level</dt><dd>{event.authoritySeverity}</dd></div>}
-      <div><dt>Source</dt><dd>{event.source.attribution}</dd></div>
+      <div><dt>Source</dt><dd>{warningUrl
+        ? <a href={warningUrl} target="_blank" rel="noreferrer">{event.source.attribution}</a>
+        : event.source.attribution}</dd></div>
     </dl>
     {event.description && <p>{event.description}</p>}
-  </div>;
+  </article>;
+}
+
+function warningSourceLink(event: Hazard): string | undefined {
+  if (event.origin !== "OFFICIAL" || event.source.provider !== "MeteoAlarm") return;
+  const fallback = "https://meteoalarm.org/en/";
+  try {
+    const url = new URL(event.source.sourceUrl ?? fallback);
+    if (url.protocol === "https:" && (url.hostname === "meteoalarm.org" || url.hostname.endsWith(".meteoalarm.org"))) return url.href;
+  } catch {
+    return fallback;
+  }
+  return fallback;
 }
 
 const root = document.getElementById("root");

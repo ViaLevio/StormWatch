@@ -25,10 +25,12 @@ from stormwatch.domain.models import ErrorResponse, Health
 from stormwatch.persistence.database import make_engine
 from stormwatch.persistence.models import Device
 from stormwatch.providers.base import ForecastProvider
+from stormwatch.providers.meteoalarm import MeteoAlarmWarnings
 from stormwatch.providers.open_meteo.adapter import OpenMeteoForecastProvider
+from stormwatch.providers.open_meteo.risk import OpenMeteoRiskProvider
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
-from stormwatch.services.forecast_only import ForecastOnlyWeather
+from stormwatch.services.forecast_only import ForecastOnlyWeather, RiskProvider, WarningProvider
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -46,6 +48,8 @@ def create_app(
     layers: LayerCatalog | None = None,
     telemetry: RuntimeTelemetry | None = None,
     forecast_provider: ForecastProvider | None = None,
+    risk_provider: RiskProvider | None = None,
+    warning_provider: WarningProvider | None = None,
 ) -> FastAPI:
     config = settings or Settings()
     default_telemetry = telemetry or TelemetryRuntime(export=False).telemetry
@@ -73,11 +77,15 @@ def create_app(
         app.state.telemetry = runtime.telemetry if runtime else default_telemetry
         async with AsyncExitStack() as resources:
             if config.live_forecasts:
-                provider = forecast_provider
-                if provider is None:
-                    client = await resources.enter_async_context(httpx.AsyncClient())
-                    provider = OpenMeteoForecastProvider(client)
-                live_weather = ForecastOnlyWeather(provider)
+                client = await resources.enter_async_context(httpx.AsyncClient())
+                risk = risk_provider
+                warnings = warning_provider
+                if config.live_hazard_map:
+                    risk = risk or OpenMeteoRiskProvider(client)
+                    warnings = warnings or MeteoAlarmWarnings(client)
+                live_weather = ForecastOnlyWeather(
+                    forecast_provider or OpenMeteoForecastProvider(client), risk, warnings
+                )
                 app.state.weather = live_weather
                 app.state.layers = live_weather
             if engine is not None:

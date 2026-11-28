@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/geojson": "7946.0.16",
+    "@types/google.maps": "3.67.0",
     "@types/node": "22.20.7",
     "@types/react": "19.1.12",
     "@types/react-dom": "19.1.9",

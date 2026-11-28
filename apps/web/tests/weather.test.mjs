@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coversDemo, getApiWeather, getDeviceLocation, hazardTitle, mapFeatures, weatherQueries } from "../src/weather.ts";
+import * as weather from "../src/weather.ts";
 
 test("fixture coverage does not present Sofia weather for another location", () => {
   assert.equal(coversDemo({ latitude: 42.6977, longitude: 23.3219 }), true);
@@ -44,4 +45,80 @@ test("device coordinates are rounded and used as the selected location", async (
   await assert.rejects(getDeviceLocation({
     getCurrentPosition(_success, failure) { failure({ code: 1 }); },
   }));
+});
+
+test("map filters combine multiple weather types with source toggles", () => {
+  const geometry = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
+  const rain = { id: "rain", type: "HEAVY_RAIN", origin: "APP_GENERATED", severity: "HIGH", geometry };
+  const wind = { ...rain, id: "wind", type: "STRONG_WIND", origin: "OFFICIAL" };
+  const heat = { ...rain, id: "heat", type: "EXTREME_TEMPERATURE", origin: "OFFICIAL" };
+  const hidden = { ...wind, id: "expired", status: "EXPIRED" };
+  const selection = new Set(["HEAVY_RAIN", "STRONG_WIND"]);
+  assert.deepEqual(
+    mapFeatures([rain, wind, heat, hidden], true, true, selection).features.map(feature => feature.properties.id),
+    ["rain", "wind"],
+  );
+  assert.deepEqual(
+    mapFeatures([rain, wind, heat, hidden], true, false, selection).features.map(feature => feature.properties.id),
+    ["rain"],
+  );
+});
+
+test("click selection favors higher severity and uses official warnings to break ties", () => {
+  const low = { id: "low", severity: "MODERATE", origin: "OFFICIAL" };
+  const high = { id: "high", severity: "HIGH", origin: "APP_GENERATED" };
+  const official = { id: "official", severity: "HIGH", origin: "OFFICIAL" };
+  assert.equal(weather.selectMapHazard([low, high]), "high");
+  assert.equal(weather.selectMapHazard([high, official]), "official");
+  assert.equal(weather.selectMapHazard([{}, { id: "" }]), undefined);
+});
+
+test("forecast risk comes from the hazards route even when point forecasts fail", async () => {
+  const risk = { id: "rain", type: "HEAVY_RAIN" };
+  const result = await getApiWeather(
+    { latitude: 42.6977, longitude: 23.3219 }, 25, new AbortController().signal,
+    async (url) => String(url).includes("/hazards?")
+      ? Response.json({ partial: false, stale: false, hazards: [risk] })
+      : new Response(null, { status: 503 }),
+  );
+  assert.deepEqual(result.hazards, { partial: false, stale: false, hazards: [risk] });
+  assert.equal(result.summary.partial, true);
+  assert.equal(result.warnings.partial, true);
+});
+
+test("summary hazards remain visible when the separate hazards route fails", async () => {
+  const risk = { id: "rain", type: "HEAVY_RAIN" };
+  const result = await getApiWeather(
+    { latitude: 42.6977, longitude: 23.3219 }, 25, new AbortController().signal,
+    async (url) => String(url).includes("/summary?")
+      ? Response.json({ hazards: { partial: false, stale: false, hazards: [risk] } })
+      : new Response(null, { status: 503 }),
+  );
+  assert.deepEqual(result.hazards, { partial: true, stale: false, hazards: [risk] });
+});
+
+test("forecast risk includes subsequent pages without expanding the requested radius", async () => {
+  const urls = [];
+  const result = await getApiWeather(
+    { latitude: 42.6977, longitude: 23.3219 }, 25, new AbortController().signal,
+    async (url) => {
+      const parsed = new URL(url, "https://stormwatch.invalid");
+      urls.push(parsed);
+      if (parsed.pathname.endsWith("/warnings")) return Response.json({ features: [], partial: false, stale: false });
+      if (parsed.pathname.endsWith("/summary")) return new Response(null, { status: 503 });
+      if (parsed.searchParams.get("offset") === "100") {
+        return Response.json({ hazards: [{ id: "second" }], partial: false, stale: false });
+      }
+      return Response.json({ hazards: [{ id: "first" }], nextOffset: 100, partial: false, stale: false });
+    },
+  );
+  assert.deepEqual(result.hazards.hazards.map(hazard => hazard.id), ["first", "second"]);
+  assert.deepEqual(urls.filter(url => url.pathname.endsWith("/hazards")).map(url => url.searchParams.get("radiusKm")), ["25", "25"]);
+  assert.equal(urls.find(url => url.pathname.endsWith("/warnings")).searchParams.get("radiusKm"), "100");
+});
+
+test("a newly hidden warning cannot intercept a click while the map redraws", () => {
+  const warning = { id: "warning", severity: "CRITICAL", origin: "OFFICIAL" };
+  const risk = { id: "risk", severity: "MODERATE", origin: "APP_GENERATED" };
+  assert.equal(weather.selectMapHazard([warning, risk], new Set(["risk"])), "risk");
 });

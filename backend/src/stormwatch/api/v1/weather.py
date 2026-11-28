@@ -79,7 +79,7 @@ async def summary(
 
 
 @router.get("/hazards")
-def hazards(
+async def hazards(
     latitude: Latitude,
     longitude: Longitude,
     service: Weather,
@@ -89,7 +89,11 @@ def hazards(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> models.HazardResponse:
-    results = service.hazards(WeatherQuery(latitude, longitude, radius, at), types or [])
+    query = WeatherQuery(latitude, longitude, radius, at)
+    if isinstance(service, ForecastOnlyWeather):
+        results = await service.hazards(query, types or [])
+    else:
+        results = await run_in_threadpool(service.hazards, query, types or [])
     end = offset + limit
     return results.model_copy(
         update={
@@ -108,14 +112,17 @@ def hazard(id: str, service: Weather) -> models.WeatherHazard:
 
 
 @router.get("/warnings", response_class=GeoJSONResponse)
-def warnings(
+async def warnings(
     latitude: Latitude,
     longitude: Longitude,
     service: Weather,
     radius: Radius = None,
     at: At = None,
 ) -> models.WarningResponse:
-    return service.warnings(WeatherQuery(latitude, longitude, radius, at))
+    query = WeatherQuery(latitude, longitude, radius, at)
+    if isinstance(service, ForecastOnlyWeather):
+        return await service.warnings(query)
+    return await run_in_threadpool(service.warnings, query)
 
 
 @router.get("/layers")

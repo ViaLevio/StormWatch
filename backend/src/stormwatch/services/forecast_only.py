@@ -1,18 +1,41 @@
-"""Serve provider-backed forecasts while other weather products await integration."""
+"""Serve live forecasts and optional hazard overlays."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from stormwatch.domain import models
-from stormwatch.providers.base import ForecastProvider, ProviderCoverageUnavailable, TimeWindow
+from stormwatch.providers.base import (
+    ForecastProvider,
+    ProviderCoverageUnavailable,
+    ProviderError,
+    TimeWindow,
+)
 from stormwatch.services.weather import WeatherQuery
 
 HOUR = timedelta(hours=1)
 WINDOW = timedelta(hours=24)
 
 
+class RiskProvider(Protocol):
+    async def hazards(
+        self, query: WeatherQuery, types: list[models.HazardType]
+    ) -> models.HazardResponse: ...
+
+
+class WarningProvider(Protocol):
+    async def warnings(self, query: WeatherQuery) -> models.WarningResponse: ...
+
+
 class ForecastOnlyWeather:
-    def __init__(self, provider: ForecastProvider) -> None:
+    def __init__(
+        self,
+        provider: ForecastProvider,
+        risk_provider: RiskProvider | None = None,
+        warning_provider: WarningProvider | None = None,
+    ) -> None:
         self.provider = provider
+        self.risk_provider = risk_provider
+        self.warning_provider = warning_provider
 
     async def forecast(
         self, query: WeatherQuery, start: datetime | None, end: datetime | None
@@ -55,7 +78,7 @@ class ForecastOnlyWeather:
         return models.SummaryResponse(
             current=self.current(query),
             forecast=forecast,
-            hazards=self.hazards(query, []),
+            hazards=self.unavailable_hazards(),
             stale=forecast.stale,
             partial=True,
             unavailable_sources=["observations", "hazards", *forecast.unavailable_sources],
@@ -69,7 +92,18 @@ class ForecastOnlyWeather:
             unavailable_sources=["observations"],
         )
 
-    def hazards(self, query: WeatherQuery, types: list[models.HazardType]) -> models.HazardResponse:
+    async def hazards(
+        self, query: WeatherQuery, types: list[models.HazardType]
+    ) -> models.HazardResponse:
+        if self.risk_provider is not None:
+            try:
+                return await self.risk_provider.hazards(query, types)
+            except ProviderError:
+                pass
+        return self.unavailable_hazards()
+
+    @staticmethod
+    def unavailable_hazards() -> models.HazardResponse:
         return models.HazardResponse(
             hazards=[],
             stale=False,
@@ -80,7 +114,12 @@ class ForecastOnlyWeather:
     def hazard(self, hazard_id: str) -> models.WeatherHazard | None:
         return None
 
-    def warnings(self, query: WeatherQuery) -> models.WarningResponse:
+    async def warnings(self, query: WeatherQuery) -> models.WarningResponse:
+        if self.warning_provider is not None:
+            try:
+                return await self.warning_provider.warnings(query)
+            except ProviderError:
+                pass
         return models.WarningResponse(
             type="FeatureCollection",
             features=[],

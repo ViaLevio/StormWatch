@@ -6,11 +6,12 @@ import { coversDemo, emptySummary, emptyWarnings, getApiWeather, type Location, 
 import { emptyCatalog, getApiLayers, type LayerCatalog } from "./imagery";
 
 export const apiMode = import.meta.env.VITE_STORMWATCH_MODE === "api";
-const demo = { summary: summaryFixture as Summary, warnings: JSON.parse(warningsFixture) as Warnings };
+const summary = summaryFixture as Summary;
+const demo = { summary, warnings: JSON.parse(warningsFixture) as Warnings, hazards: summary.hazards };
 
 export async function getWeather(location: Location, radius: number, signal: AbortSignal) {
   if (apiMode) return getApiWeather(location, radius, signal);
-  return coversDemo(location) ? demo : { summary: emptySummary, warnings: emptyWarnings };
+  return coversDemo(location) ? demo : { summary: emptySummary, warnings: emptyWarnings, hazards: emptySummary.hazards };
 }
 
 export async function getLayers(location: Location, signal: AbortSignal): Promise<LayerCatalog> {

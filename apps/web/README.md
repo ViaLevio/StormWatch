@@ -22,6 +22,25 @@ for `/api/v1`. In local live-forecast mode, selected coordinates are sent
 through the backend to Open-Meteo. Current observations, hazards, official
 warnings, and weather imagery are unavailable in this mode.
 
+## Google Maps basemap
+
+Enable **Maps JavaScript API** in a Google Cloud project. Create a browser key
+restricted to the Maps JavaScript API and to your app's website origins. For
+local testing, include the origin you use, such as `http://127.0.0.1:5181/*`.
+Put the key in the ignored `apps/web/.env.local` file and restart Vite or rebuild
+the production web bundle:
+
+```dotenv
+VITE_GOOGLE_MAPS_API_KEY=your_restricted_browser_key
+```
+
+Google Maps renders the basemap, location marker, weather polygons and imagery.
+Open-Meteo and MeteoAlarm still provide weather data. The browser key is visible
+to users by design. Use website and API restrictions to control its use.
+Without a configured key, or if Google Maps cannot load, the web app uses
+OpenFreeMap's Positron style through MapLibre GL JS.
+[Google Maps JavaScript API key setup](https://developers.google.com/maps/documentation/javascript/get-api-key)
+
 ## Offline demo
 
 Run `npm --prefix apps/web run dev` without the API mode setting. Select
@@ -34,7 +53,5 @@ npm --prefix apps/web test
 npm --prefix apps/web run build
 ```
 
-The interactive basemap uses MapLibre GL JS and the OpenFreeMap Positron style.
-It requires WebGL and an Internet connection for basemap tiles. MapLibre
-renders the basemap attribution.
-[OpenFreeMap usage and attribution](https://openfreemap.org/quick_start/)
+Both basemaps require an internet connection for tiles. The OpenFreeMap renderer
+also requires WebGL. [OpenFreeMap usage and attribution](https://openfreemap.org/quick_start/)

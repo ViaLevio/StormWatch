@@ -11,6 +11,7 @@ export interface Source {
   product: string;
   retrievedAt: string;
   attribution: string;
+  sourceUrl?: string | null;
 }
 
 export interface Conditions {
@@ -28,6 +29,7 @@ export interface Hazard {
   severity: string;
   origin: "OFFICIAL" | "APP_GENERATED";
   startsAt: string;
+  issuedAt?: string;
   endsAt?: string | null;
   geometry: Geometry;
   source: Source;
@@ -42,7 +44,14 @@ export interface Summary {
   partial: boolean;
   current: { stale: boolean; observation: (Conditions & { observedAt: string }) | null };
   forecast: { forecasts: (Conditions & { validAt: string })[] };
-  hazards: { hazards: Hazard[]; partial?: boolean };
+  hazards: Hazards;
+}
+
+export interface Hazards {
+  hazards: Hazard[];
+  partial?: boolean;
+  stale?: boolean;
+  nextOffset?: number | null;
 }
 
 export interface Warnings {
@@ -66,16 +75,69 @@ export function hazardTitle(type: string): string {
   return name[0].toUpperCase() + name.slice(1);
 }
 
-export function mapFeatures(hazards: Hazard[], showHazards: boolean, showWarnings: boolean): FeatureCollection {
+export const hazardTypes = {
+  HEAVY_RAIN: "Heavy rain",
+  STRONG_WIND: "Wind",
+  SNOW: "Snow and ice",
+  EXTREME_TEMPERATURE: "Extreme heat and cold",
+  THUNDERSTORM: "Thunderstorms",
+  FLOOD: "Flooding",
+  HAIL: "Hail",
+  FOG: "Fog",
+  OTHER: "Other hazards",
+};
+
+export const hazardLevels = {
+  MODERATE: "#ecc631",
+  HIGH: "#f98020",
+  CRITICAL: "#e42e36",
+};
+
+function severityRank(severity: unknown): number {
+  switch (severity) {
+    case "CRITICAL": return 3;
+    case "HIGH": return 2;
+    case "MODERATE": return 1;
+    default: return 0;
+  }
+}
+
+function hazardRank(severity: unknown, origin: unknown): number {
+  return severityRank(severity) * 2 + Number(origin === "OFFICIAL");
+}
+
+export function selectMapHazard(
+  hits: readonly Record<string, unknown>[], visibleIds?: ReadonlySet<string>,
+): string | undefined {
+  let bestId: string | undefined;
+  let bestRank = -1;
+  for (const { id, severity, origin } of hits) {
+    if (typeof id !== "string" || !id || (visibleIds && !visibleIds.has(id))) continue;
+    const rank = hazardRank(severity, origin);
+    if (!bestId || rank > bestRank || (rank === bestRank && id < bestId)) {
+      bestId = id;
+      bestRank = rank;
+    }
+  }
+  return bestId;
+}
+
+export function mapFeatures(
+  hazards: Hazard[], showHazards: boolean, showWarnings: boolean, types?: ReadonlySet<string>,
+): FeatureCollection {
   return {
     type: "FeatureCollection",
     features: hazards
       .filter((hazard) => hazard.status !== "EXPIRED" && hazard.status !== "CANCELLED")
       .filter((hazard) => hazard.origin === "OFFICIAL" ? showWarnings : showHazards)
+      .filter((hazard) => !types || types.has(Object.hasOwn(hazardTypes, hazard.type) ? hazard.type : "OTHER"))
       .map((hazard) => ({
         type: "Feature",
         geometry: hazard.geometry,
-        properties: { id: hazard.id, origin: hazard.origin, severity: hazard.severity },
+        properties: {
+          id: hazard.id, origin: hazard.origin, severity: hazard.severity,
+          rank: hazardRank(hazard.severity, hazard.origin),
+        },
       })),
   };
 }
@@ -83,6 +145,12 @@ export function mapFeatures(hazards: Hazard[], showHazards: boolean, showWarning
 export function displayTime(timestamp: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" })
     .format(new Date(timestamp)) + " UTC";
+}
+
+export function displayEventTime(timestamp: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(timestamp)) + " UTC";
 }
 
 export const emptySummary: Summary = {
@@ -95,17 +163,45 @@ export async function getApiWeather(
   location: Location, radius: number, signal: AbortSignal, request: typeof fetch = fetch,
 ) {
   const query = weatherQueries(location, radius);
-  const [summary, warnings] = await Promise.allSettled([
+  const [summary, warnings, hazards] = await Promise.allSettled([
     readJson<Summary>(request, `/api/v1/weather/summary?${query}`, signal),
-    readJson<Warnings>(request, `/api/v1/weather/warnings?${query}`, signal),
+    readJson<Warnings>(request, `/api/v1/weather/warnings?${weatherQueries(location, 100)}`, signal),
+    readHazards(request, query, signal),
   ]);
-  if (summary.status === "rejected" && warnings.status === "rejected") {
+  if (summary.status === "rejected" && warnings.status === "rejected" && hazards.status === "rejected") {
     throw new Error("Weather data is unavailable");
   }
   return {
     summary: summary.status === "fulfilled" ? summary.value : { ...emptySummary, partial: true },
     warnings: warnings.status === "fulfilled" ? warnings.value : { ...emptyWarnings, partial: true },
+    hazards: hazards.status === "fulfilled"
+      ? hazards.value
+      : { ...(summary.status === "fulfilled" ? summary.value.hazards : emptySummary.hazards), partial: true },
   };
+}
+
+async function readHazards(request: typeof fetch, query: URLSearchParams, signal: AbortSignal): Promise<Hazards> {
+  const url = `/api/v1/weather/hazards?${query}&limit=100`;
+  const result = await readJson<Hazards>(request, url, signal);
+  let offset = 0;
+  let nextOffset = result.nextOffset;
+  while (nextOffset != null) {
+    if (!Number.isInteger(nextOffset) || nextOffset <= offset || nextOffset > 10_000) {
+      return { ...result, partial: true };
+    }
+    offset = nextOffset;
+    try {
+      const page = await readJson<Hazards>(request, `${url}&offset=${offset}`, signal);
+      result.hazards.push(...page.hazards);
+      result.partial ||= page.partial;
+      result.stale ||= page.stale;
+      nextOffset = page.nextOffset;
+    } catch {
+      return { ...result, partial: true };
+    }
+  }
+  delete result.nextOffset;
+  return result;
 }
 
 async function readJson<Result>(request: typeof fetch, url: string, signal: AbortSignal): Promise<Result> {

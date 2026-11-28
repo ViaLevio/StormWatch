@@ -177,6 +177,7 @@ implementation and acceptance criteria.
 
 - [x] **Browser weather map starter.** Add the Bulgaria weather map, location selection, current conditions, forecasts, and hazard and warning controls. Verify desktop and mobile behavior in Chrome and pass the four web tests and production build. [Web setup](apps/web/README.md)
 - [x] **Local web API mode.** Verify that the browser displays summary and warning responses from the local FastAPI fixture backend.
+- [x] **Live web hazard map.** Add selectable weather categories, official Bulgarian warning districts, and 24-hour forecast risk areas.
 - [x] **Web radar and satellite controls.** Read the v1 layer catalog, select dated frames, and display timestamps, attribution, and availability. Supported raster tiles render below hazards and warnings.
 - [ ] **Live web imagery.** Connect approved radar and satellite frames from provider ingestion. The current shared fixture catalog contains placeholders.
 - [ ] **Web CI and hosting.** Add dedicated web checks and verify a hosted deployment.
@@ -268,6 +269,14 @@ fixture coverage described above. The PostGIS spatial repositories are available
 for the later provider-backed weather integration.
 
 ## Runtime options
+
+For a live web hazard map, run the backend with both
+`STORMWATCH_LIVE_FORECASTS=1` and `STORMWATCH_LIVE_HAZARD_MAP=1` and build the
+web app with `VITE_STORMWATCH_MODE=api`. The legend filters both sources by
+weather type. Official warnings use the public EUMETNET–MeteoAlarm Bulgaria
+feed and district boundaries. StormWatch forecast risk uses sampled
+Open-Meteo grid cells for the next 24 hours. The grid cells show approximate
+areas for heavy rain, wind gusts, snow, and high heat.
 
 Redis caching and OpenTelemetry export are optional. See the
 [runtime and monitoring guide](infrastructure/monitoring/README.md) for
