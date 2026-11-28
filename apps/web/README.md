@@ -22,7 +22,28 @@ for `/api/v1`. In local live-forecast mode, selected coordinates are sent
 through the backend to Open-Meteo. Current observations, hazards, official
 warnings, and weather imagery are unavailable in this mode.
 
+## Satellite observations
+
+In API mode, **Satellite observations** shows the latest Sentinel-2 capture and
+the least cloudy of up to eight recent scenes in a 30-day search. The backend
+sends an approximate area to the public Copernicus catalogue. The previews and
+cloud cover describe whole scenes, and the panel reports missing imagery
+independently from the forecast and warning feeds.
+
+**View detailed image** requests a 512 × 512 true-color crop, roughly 5 km
+across, near the preview's capture time. Set `STORMWATCH_SENTINEL_CLIENT_ID`
+and `STORMWATCH_SENTINEL_CLIENT_SECRET` in the backend environment to enable
+it. Use a Copernicus Data Space OAuth client and keep its credentials outside
+the web bundle and Git. Expand a preview to make a processing request.
+[Sentinel Hub authentication](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Overview/Authentication.html)
+
 ## Google Maps basemap
+
+The **Trip planner** can hand a selected origin and destination to Google Maps
+with a directions link. It does not require the Google Routes API. **Load
+Sofia–Plovdiv demo** displays two synthetic routes and a timed sample warning.
+Change the demo departure time to compare the estimated encounter time. Real
+routes and weather comparisons are not calculated by this demo.
 
 Enable **Maps JavaScript API** in a Google Cloud project. Create a browser key
 restricted to the Maps JavaScript API and to your app's website origins. For

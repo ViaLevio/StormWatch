@@ -20,6 +20,9 @@ export interface WeatherMapProps {
   location: Location | null;
   features: FeatureCollection;
   visibleIds: ReadonlySet<string>;
+  pickingLocation: boolean;
+  trip?: FeatureCollection;
+  tripDemo: boolean;
   imagery?: RasterOverlay;
   onLocation: (location: Location) => void;
   onHazard: (id: string) => void;
@@ -98,10 +101,23 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
         filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-color": color, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
       });
+      instance.addSource("trip", { type: "geojson", data: latest.current.trip ?? { type: "FeatureCollection", features: [] } });
+      instance.addLayer({ id: "trip-warning", type: "fill", source: "trip",
+        filter: ["==", ["get", "trip"], "demo-warning"],
+        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 },
+      });
+      instance.addLayer({ id: "trip-routes", type: "line", source: "trip",
+        filter: ["==", ["get", "trip"], "route"],
+        paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2, 1] },
+      });
+      instance.addLayer({ id: "trip-pins", type: "circle", source: "trip",
+        filter: ["==", ["get", "trip"], "pin"],
+        paint: { "circle-color": ["get", "color"], "circle-radius": 9, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
+      });
       setStyleRevision((version) => version + 1);
     });
     instance.on("click", (event) => {
-      const id = instance.getLayer("weather-fill") && selectMapHazard(
+      const id = !latest.current.pickingLocation && instance.getLayer("weather-fill") && selectMapHazard(
         instance.queryRenderedFeatures(event.point, {
           layers: ["weather-points", "weather-warning-line", "weather-risk-line", "weather-fill"],
         }).map((feature) => feature.properties),
@@ -126,6 +142,16 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
   useEffect(() => {
     (map.current?.getSource("weather") as GeoJSONSource | undefined)?.setData(props.features);
   }, [props.features]);
+
+  useEffect(() => {
+    (map.current?.getSource("trip") as GeoJSONSource | undefined)?.setData(
+      props.trip ?? { type: "FeatureCollection", features: [] },
+    );
+  }, [props.trip, styleRevision]);
+
+  useEffect(() => {
+    if (props.tripDemo && styleRevision) map.current?.fitBounds([[23.25, 41.98], [24.83, 42.76]], { padding: 50, duration: 400 });
+  }, [props.tripDemo, styleRevision]);
 
   useEffect(() => {
     const instance = map.current;

@@ -9,6 +9,8 @@ const icons = {
   STRONG_WIND: Wind,
   SNOW: Snowflake,
   EXTREME_TEMPERATURE: Thermometer,
+  HEAT_WARNING: Thermometer,
+  COLD_WARNING: Snowflake,
   THUNDERSTORM: CloudLightning,
   FLOOD: Waves,
   HAIL: CloudHail,
@@ -25,6 +27,7 @@ export function HazardIcon({ type, size = 16 }: { type: string; size?: number })
 
 interface Props {
   types: ReadonlySet<string>;
+  range?: { km: number; onChange: (km: number) => void };
   onType: (type: string) => void;
   showRisk: boolean;
   onRisk: (show: boolean) => void;
@@ -32,9 +35,15 @@ interface Props {
   onWarnings: (show: boolean) => void;
 }
 
-export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, onWarnings }: Props) {
+export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, onWarnings, range }: Props) {
   return <details className="layers">
     <summary><Layers3 size={16} aria-hidden="true" /> Map legend</summary>
+    {range && <label className="hazard-radius">
+      <span>Hazard radius <output>{range.km} km</output></span>
+      <input type="range" min="1" max="100" value={range.km}
+        aria-valuetext={`${range.km} kilometers`}
+        onChange={(event) => range.onChange(event.currentTarget.valueAsNumber)} />
+    </label>}
     <fieldset>
       <legend>Sources</legend>
       <label><i className="source-swatch" aria-hidden="true" /> Official warnings

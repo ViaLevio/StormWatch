@@ -28,6 +28,8 @@ from stormwatch.providers.base import ForecastProvider
 from stormwatch.providers.meteoalarm import MeteoAlarmWarnings
 from stormwatch.providers.open_meteo.adapter import OpenMeteoForecastProvider
 from stormwatch.providers.open_meteo.risk import OpenMeteoRiskProvider
+from stormwatch.providers.sentinel_detail import SentinelDetail
+from stormwatch.providers.sentinel_scenes import SentinelScenes
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
 from stormwatch.services.forecast_only import ForecastOnlyWeather, RiskProvider, WarningProvider
@@ -76,8 +78,14 @@ def create_app(
         )
         app.state.telemetry = runtime.telemetry if runtime else default_telemetry
         async with AsyncExitStack() as resources:
+            client = await resources.enter_async_context(httpx.AsyncClient())
+            app.state.sentinel_scenes = SentinelScenes(client)
+            app.state.sentinel_detail = (
+                SentinelDetail(client, config.sentinel_client_id, config.sentinel_client_secret)
+                if config.sentinel_client_id and config.sentinel_client_secret
+                else None
+            )
             if config.live_forecasts:
-                client = await resources.enter_async_context(httpx.AsyncClient())
                 risk = risk_provider
                 warnings = warning_provider
                 if config.live_hazard_map:

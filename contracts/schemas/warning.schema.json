@@ -400,6 +400,22 @@
       "title": "Status",
       "type": "string"
     },
+    "temperatureKind": {
+      "anyOf": [
+        {
+          "enum": [
+            "HEAT",
+            "COLD"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Temperaturekind"
+    },
     "type": {
       "$ref": "#/$defs/HazardType"
     },

@@ -66,6 +66,18 @@ function weatherFeatures(collection: FeatureCollection): FeatureCollection {
 }
 
 function zoneStyle(feature: google.maps.Data.Feature): google.maps.Data.StyleOptions {
+  const trip = feature.getProperty("trip");
+  if (trip) {
+    const color = String(feature.getProperty("color"));
+    return { clickable: false, zIndex: 10, fillColor: color, fillOpacity: 0.3, strokeColor: color,
+      strokeWeight: trip === "route" ? 4 : 2,
+      ...(trip === "route" && { strokeOpacity: 0, icons: [{
+        icon: { path: "M 0,-1 0,1", strokeColor: color, strokeOpacity: 1, scale: 2 }, repeat: "9px",
+      }] }),
+      icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: color, fillOpacity: 1,
+        strokeColor: "#fff", strokeWeight: 2, scale: 9 },
+    };
+  }
   const color = hazardLevels[feature.getProperty("severity") as keyof typeof hazardLevels] ?? "#70849e";
   const zIndex = Number(feature.getProperty("rank") ?? 0);
   if (feature.getProperty("boundary")) {
@@ -114,7 +126,6 @@ export function GoogleWeatherMap({ apiKey, onUnavailable, ...props }: WeatherMap
         icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: "#2776dc", fillOpacity: 1,
           strokeColor: "#fff", strokeWeight: 2, scale: 7 },
       });
-      instance.data.setStyle(zoneStyle);
       listeners.push(instance.data.addListener("click", (event: google.maps.Data.MouseEvent) => {
         const id = event.feature.getProperty("id");
         if (typeof id === "string" && latest.current.visibleIds.has(id)) latest.current.onHazard(id);
@@ -138,10 +149,27 @@ export function GoogleWeatherMap({ apiKey, onUnavailable, ...props }: WeatherMap
   }, [apiKey, onUnavailable]);
 
   useEffect(() => {
+    map?.data.setStyle((feature) => {
+      const style = zoneStyle(feature);
+      return props.pickingLocation ? { ...style, clickable: false } : style;
+    });
+  }, [map, props.pickingLocation]);
+
+  useEffect(() => {
     if (!map) return;
     const features = map.data.addGeoJson(weatherFeatures(props.features));
     return () => features.forEach((feature) => map.data.remove(feature));
   }, [map, props.features]);
+
+  useEffect(() => {
+    if (!map || !props.trip) return;
+    const features = map.data.addGeoJson(props.trip);
+    return () => features.forEach((feature) => map.data.remove(feature));
+  }, [map, props.trip]);
+
+  useEffect(() => {
+    if (props.tripDemo) map?.fitBounds({ west: 23.25, south: 41.98, east: 24.83, north: 42.76 }, 50);
+  }, [map, props.tripDemo]);
 
   useEffect(() => {
     if (!map || !props.location) return;

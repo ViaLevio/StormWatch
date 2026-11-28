@@ -96,6 +96,7 @@ class SourceMetadata(ContractModel):
 class WeatherHazard(ContractModel):
     id: str
     type: HazardType
+    temperature_kind: Literal["HEAT", "COLD"] | None = None
     status: Literal["ACTIVE", "FORECAST", "EXPIRED", "CANCELLED"]
     severity: Literal["INFO", "MODERATE", "HIGH", "CRITICAL", "UNKNOWN"]
     origin: Literal["OFFICIAL", "APP_GENERATED"]

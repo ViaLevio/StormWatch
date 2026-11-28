@@ -1,12 +1,15 @@
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from stormwatch.api.errors import ApiError
 from stormwatch.domain import models
 from stormwatch.providers.base import ProviderError
+from stormwatch.providers.sentinel_detail import SentinelDetail
+from stormwatch.providers.sentinel_scenes import SentinelObservations, SentinelScenes
 from stormwatch.services.forecast_only import ForecastOnlyWeather
 from stormwatch.services.weather import LayerCatalog, WeatherQuery, WeatherService
 
@@ -130,3 +133,38 @@ def layers(
     latitude: Latitude, longitude: Longitude, service: Layers, at: At = None
 ) -> models.LayerResponse:
     return service.layers(WeatherQuery(latitude, longitude, at=at))
+
+
+@router.get("/satellite-scenes")
+async def satellite_scenes(
+    latitude: Latitude, longitude: Longitude, request: Request
+) -> SentinelObservations:
+    provider = cast(SentinelScenes, request.app.state.sentinel_scenes)
+    try:
+        return await provider.lookup(latitude, longitude)
+    except ProviderError:
+        raise ApiError(503, "SATELLITE_UNAVAILABLE", "Satellite catalogue is unavailable") from None
+
+
+@router.get(
+    "/satellite-detail", response_class=Response, responses={200: {"content": {"image/png": {}}}}
+)
+async def satellite_detail(
+    latitude: Latitude,
+    longitude: Longitude,
+    captured_at: Annotated[models.Timestamp, Query(alias="capturedAt")],
+    request: Request,
+) -> Response:
+    provider = cast(SentinelDetail | None, request.app.state.sentinel_detail)
+    if provider is None:
+        raise ApiError(
+            503, "SATELLITE_DETAIL_DISABLED", "Sentinel Hub credentials are not configured"
+        )
+    now = datetime.now(UTC)
+    if not now - timedelta(days=30) <= captured_at <= now or not -80 <= latitude <= 84:
+        raise ApiError(422, "VALIDATION_ERROR", "Unsupported satellite location or capture time")
+    try:
+        image = await provider.crop(latitude, longitude, captured_at)
+    except ProviderError:
+        raise ApiError(503, "SATELLITE_UNAVAILABLE", "Detailed imagery unavailable") from None
+    return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})

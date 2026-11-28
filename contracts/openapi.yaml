@@ -693,6 +693,22 @@
             "title": "Status",
             "type": "string"
           },
+          "temperatureKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "HEAT",
+                  "COLD"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Temperaturekind"
+          },
           "type": {
             "$ref": "#/components/schemas/HazardType"
           },
@@ -921,6 +937,83 @@
           "platform"
         ],
         "title": "RegisteredDevice",
+        "type": "object"
+      },
+      "SentinelObservations": {
+        "additionalProperties": false,
+        "properties": {
+          "clearest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelScene"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelScene"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "SentinelObservations",
+        "type": "object"
+      },
+      "SentinelScene": {
+        "additionalProperties": false,
+        "properties": {
+          "capturedAt": {
+            "format": "date-time",
+            "title": "Capturedat",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "sceneCloudCover": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scenecloudcover"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Thumbnailurl"
+          }
+        },
+        "required": [
+          "id",
+          "capturedAt"
+        ],
+        "title": "SentinelScene",
         "type": "object"
       },
       "SourceMetadata": {
@@ -1295,6 +1388,22 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "temperatureKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "HEAT",
+                  "COLD"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Temperaturekind"
           },
           "type": {
             "$ref": "#/components/schemas/HazardType"
@@ -2787,6 +2896,154 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/LayerResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/weather/satellite-detail": {
+      "get": {
+        "operationId": "satelliteDetail",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "latitude",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "longitude",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "capturedAt",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "True-color Sentinel-2 PNG around the selected point"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/weather/satellite-scenes": {
+      "get": {
+        "operationId": "satellite_scenes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "latitude",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "longitude",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelObservations"
                 }
               }
             },

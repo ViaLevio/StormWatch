@@ -114,11 +114,21 @@ test("forecast risk includes subsequent pages without expanding the requested ra
   );
   assert.deepEqual(result.hazards.hazards.map(hazard => hazard.id), ["first", "second"]);
   assert.deepEqual(urls.filter(url => url.pathname.endsWith("/hazards")).map(url => url.searchParams.get("radiusKm")), ["25", "25"]);
-  assert.equal(urls.find(url => url.pathname.endsWith("/warnings")).searchParams.get("radiusKm"), "100");
+  assert.equal(urls.find(url => url.pathname.endsWith("/warnings")).searchParams.get("radiusKm"), "25");
 });
 
 test("a newly hidden warning cannot intercept a click while the map redraws", () => {
   const warning = { id: "warning", severity: "CRITICAL", origin: "OFFICIAL" };
   const risk = { id: "risk", severity: "MODERATE", origin: "APP_GENERATED" };
   assert.equal(weather.selectMapHazard([warning, risk], new Set(["risk"])), "risk");
+});
+
+test("heat and cold can be filtered independently", () => {
+  const cold = { id: "cold", type: "EXTREME_TEMPERATURE", temperatureKind: "COLD", origin: "OFFICIAL" };
+  const heat = { ...cold, id: "heat", temperatureKind: "HEAT" };
+  assert.equal(weather.hazardDisplayType(cold), "COLD_WARNING");
+  assert.deepEqual(
+    mapFeatures([cold, heat], true, true, new Set(["COLD_WARNING"])).features.map(item => item.properties.id),
+    ["cold"],
+  );
 });

@@ -136,3 +136,31 @@ button, p, h1, h2, h3 { margin: 0; }
 @media (max-width: 930px) { .imagery-attribution { bottom: 45px; } }
 @media (max-width: 690px) { .imagery-attribution { right: 10px; bottom: 104px; } }
 .forecast-source a { color: #9edfd5; }
+
+.satellite-scene { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.satellite-viewport { max-height: 235px; overflow: auto; border-radius: 5px; background: #101c2d; }
+.satellite-viewport img { display: block; height: auto; max-width: none; }
+.satellite-zoom { display: flex; gap: 5px; }
+.satellite-zoom button { min-width: 38px; min-height: 36px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; color: inherit; background: #182638; }
+.satellite-zoom button:disabled { cursor: default; }
+.satellite-scene figcaption { display: grid; gap: 4px; font-size: .875rem; }
+.satellite-scene time, .satellite-scene figcaption span { color: var(--muted); }
+
+.layers .hazard-radius { display: grid; gap: 4px; margin: 8px 0; }
+.hazard-radius span { display: flex; justify-content: space-between; gap: 8px; }
+.layers .hazard-radius input { width: 100%; margin: 0; }
+
+.weather-sidebar { min-width: 0; }
+.weather-section-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 10px; }
+.weather-section-picker button { min-height: 38px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; color: inherit; background: #182638; font: inherit; font-size: .85rem; text-align: left; }
+.weather-section-picker button[aria-expanded="true"] { border-color: var(--mint); background: #23403f; }
+.weather-section-content { max-height: min(65dvh, 660px); overflow-y: auto; }
+.weather-credits { padding-left: 18px; font-size: .9rem; line-height: 1.6; }
+
+.trip-endpoints, .trip-endpoint, .trip-route { display: grid; gap: 6px; }
+.trip-endpoints { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.trip-endpoint, .trip-route { padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: .84rem; }
+.trip-endpoint span, .trip-route span { color: var(--muted); }
+.trip-endpoint button, .trip-actions button, .imagery-picker input { padding: 5px; border: 1px solid var(--border); border-radius: 6px; color: inherit; background: #182638; font: inherit; }
+.trip-endpoint button[aria-pressed="true"] { border-color: var(--mint); }
+.trip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

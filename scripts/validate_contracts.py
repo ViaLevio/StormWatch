@@ -9,6 +9,7 @@ from openapi_spec_validator import validate
 from pydantic import BaseModel
 
 from stormwatch.domain import installations, models
+from stormwatch.providers.sentinel_scenes import SentinelObservations
 
 ROOT = Path(__file__).resolve().parents[1] / "contracts"
 EXAMPLES = {
@@ -101,6 +102,13 @@ def openapi() -> dict:
     }
     routes = [
         ("/health", "health", models.Health, [], "application/json"),
+        (
+            "/weather/satellite-scenes",
+            "satellite_scenes",
+            SentinelObservations,
+            parameters,
+            "application/json",
+        ),
         (
             "/weather/current",
             "current",
@@ -208,6 +216,27 @@ def openapi() -> dict:
     registration["responses"]["409"] = response(
         models.ErrorResponse, "Installation platform mismatch"
     )
+    paths["/api/v1/weather/satellite-detail"] = {
+        "get": {
+            "operationId": "satelliteDetail",
+            "parameters": [
+                *parameters,
+                parameter(
+                    "capturedAt", {"type": "string", "format": "date-time"}, True
+                ),
+            ],
+            "responses": {
+                "200": {
+                    "description": "True-color Sentinel-2 PNG around the selected point",
+                    "content": {
+                        "image/png": {"schema": {"type": "string", "format": "binary"}}
+                    },
+                },
+                "422": errors["422"],
+                "503": errors["503"],
+            },
+        }
+    }
     paths["/api/v1/devices"] = {"post": registration}
 
     get_location = protected("getCurrentLocation", installations.CurrentLocation)

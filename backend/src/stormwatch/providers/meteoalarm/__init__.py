@@ -111,12 +111,14 @@ def warning_features(
     issued = timestamp(text(entry, "cap:sent"))
     identifier = text(entry, "cap:identifier")
     severity = text(entry, "cap:severity")
-    category = TITLE.match(text(entry, "atom:title"))
-    hazard_type = (
-        TYPES.get(category[1].lower(), models.HazardType.OTHER)
-        if category
-        else models.HazardType.OTHER
-    )
+    match = TITLE.match(text(entry, "atom:title"))
+    category = match[1].lower() if match else ""
+    hazard_type = TYPES.get(category, models.HazardType.OTHER)
+    temperature_kind: Literal["HEAT", "COLD"] | None = None
+    if category == "high-temperature":
+        temperature_kind = "HEAT"
+    elif category == "low-temperature":
+        temperature_kind = "COLD"
     if not identifier or not severity:
         raise ValueError("MeteoAlarm warning is missing required CAP metadata")
     event = text(entry, "cap:event")
@@ -144,6 +146,7 @@ def warning_features(
         warning = models.OfficialWarning(
             id=f"meteoalarm:{identifier}:{district}:{hazard_type.value}",
             type=hazard_type,
+            temperature_kind=temperature_kind,
             status="FORECAST" if starts > now else "ACTIVE",
             severity=SEVERITIES.get(severity.lower(), "UNKNOWN"),
             origin="OFFICIAL",

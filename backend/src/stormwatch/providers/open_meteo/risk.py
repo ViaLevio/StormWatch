@@ -265,6 +265,7 @@ class OpenMeteoRiskProvider:
         return WeatherHazard(
             id=f"forecast-risk:{kind}:{step}:{latitude}:{longitude}:{valid_at:%Y%m%dT%H}",
             type=kind,
+            temperature_kind="HEAT" if kind is HazardType.EXTREME_TEMPERATURE else None,
             status="FORECAST",
             severity=severity,
             origin="APP_GENERATED",

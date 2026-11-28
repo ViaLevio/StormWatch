@@ -37,3 +37,10 @@ class Settings:
     live_hazard_map: bool = field(
         default_factory=lambda: os.environ.get("STORMWATCH_LIVE_HAZARD_MAP") == "1"
     )
+
+    sentinel_client_id: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_SENTINEL_CLIENT_ID"), repr=False
+    )
+    sentinel_client_secret: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_SENTINEL_CLIENT_SECRET"), repr=False
+    )

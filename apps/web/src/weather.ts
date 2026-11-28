@@ -23,6 +23,7 @@ export interface Conditions {
 }
 
 export interface Hazard {
+  temperatureKind?: "HEAT" | "COLD" | null;
   id: string;
   type: string;
   status: string;
@@ -79,7 +80,9 @@ export const hazardTypes = {
   HEAVY_RAIN: "Heavy rain",
   STRONG_WIND: "Wind",
   SNOW: "Snow and ice",
-  EXTREME_TEMPERATURE: "Extreme heat and cold",
+  HEAT_WARNING: "Extreme heat",
+  COLD_WARNING: "Extreme cold",
+  EXTREME_TEMPERATURE: "Extreme temperature (unspecified)",
   THUNDERSTORM: "Thunderstorms",
   FLOOD: "Flooding",
   HAIL: "Hail",
@@ -122,6 +125,14 @@ export function selectMapHazard(
   return bestId;
 }
 
+export function hazardDisplayType(hazard: Hazard): keyof typeof hazardTypes {
+  if (hazard.type === "EXTREME_TEMPERATURE") {
+    if (hazard.temperatureKind === "HEAT") return "HEAT_WARNING";
+    if (hazard.temperatureKind === "COLD") return "COLD_WARNING";
+  }
+  return Object.hasOwn(hazardTypes, hazard.type) ? hazard.type as keyof typeof hazardTypes : "OTHER";
+}
+
 export function mapFeatures(
   hazards: Hazard[], showHazards: boolean, showWarnings: boolean, types?: ReadonlySet<string>,
 ): FeatureCollection {
@@ -130,7 +141,7 @@ export function mapFeatures(
     features: hazards
       .filter((hazard) => hazard.status !== "EXPIRED" && hazard.status !== "CANCELLED")
       .filter((hazard) => hazard.origin === "OFFICIAL" ? showWarnings : showHazards)
-      .filter((hazard) => !types || types.has(Object.hasOwn(hazardTypes, hazard.type) ? hazard.type : "OTHER"))
+      .filter((hazard) => !types || types.has(hazardDisplayType(hazard)))
       .map((hazard) => ({
         type: "Feature",
         geometry: hazard.geometry,
@@ -165,7 +176,7 @@ export async function getApiWeather(
   const query = weatherQueries(location, radius);
   const [summary, warnings, hazards] = await Promise.allSettled([
     readJson<Summary>(request, `/api/v1/weather/summary?${query}`, signal),
-    readJson<Warnings>(request, `/api/v1/weather/warnings?${weatherQueries(location, 100)}`, signal),
+    readJson<Warnings>(request, `/api/v1/weather/warnings?${query}`, signal),
     readHazards(request, query, signal),
   ]);
   if (summary.status === "rejected" && warnings.status === "rejected" && hazards.status === "rejected") {
