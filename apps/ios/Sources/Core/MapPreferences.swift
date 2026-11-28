@@ -44,6 +44,7 @@ final class MapPreferences {
         static let radius = "stormwatch.map.radius"
         static let temperature = "stormwatch.map.temperature"
         static let hiddenLayers = "stormwatch.map.hiddenLayers"
+        static let imagery = "stormwatch.map.imagery"
     }
 
     @ObservationIgnored private let defaults: UserDefaults?
@@ -68,11 +69,16 @@ final class MapPreferences {
         didSet { defaults?.set(hiddenLayerIDs.sorted(), forKey: Keys.hiddenLayers) }
     }
 
+    var imageryLayerID: String? {
+        didSet { defaults?.set(imageryLayerID, forKey: Keys.imagery) }
+    }
+
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
         radius = WeatherRadius(rawValue: defaults?.integer(forKey: Keys.radius) ?? 0) ?? .km25
         temperatureScale = TemperatureScale(rawValue: defaults?.string(forKey: Keys.temperature) ?? "") ?? .celsius
         hiddenLayerIDs = Set(defaults?.stringArray(forKey: Keys.hiddenLayers) ?? [])
+        imageryLayerID = defaults?.string(forKey: Keys.imagery)
 
         if let values = defaults?.array(forKey: Keys.manualLocation) as? [Double],
            values.count == 2, Self.isValidCoordinate(latitude: values[0], longitude: values[1]) {

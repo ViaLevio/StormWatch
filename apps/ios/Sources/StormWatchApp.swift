@@ -14,7 +14,7 @@ struct StormWatchApp: App {
                     configurationError(WeatherAPIError.missingFixtures)
                 }
             case .success(.backend(let url)):
-                WeatherHome(client: LiveWeatherAPIClient(baseURL: url), isDemo: false)
+                WeatherHome(client: LiveWeatherAPIClient(baseURL: url), isDemo: false, backendURL: url)
             case .failure(let error):
                 configurationError(error)
             }
@@ -39,6 +39,7 @@ private struct WeatherHome: View {
 
     let client: any WeatherAPIClient
     let isDemo: Bool
+    var backendURL: URL? = nil
     @State private var locationModel = WeatherLocationModel(
         service: CoreLocationService(), preferences: MapPreferences(defaults: .standard)
     )
@@ -59,7 +60,9 @@ private struct WeatherHome: View {
             .tag(Tab.overview)
 
             NavigationStack {
-                WeatherMapView(model: locationModel, editLocation: { isEnteringCoordinates = true })
+                WeatherMapView(model: locationModel, client: client, isDemo: isDemo, backendURL: backendURL) {
+                    isEnteringCoordinates = true
+                }
             }
             .tabItem {
                 Label("Map", systemImage: "map")

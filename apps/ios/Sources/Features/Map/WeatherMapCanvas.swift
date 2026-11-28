@@ -14,6 +14,12 @@ struct WeatherMapCanvas: UIViewRepresentable {
     let selection: WeatherLocationSelection?
     let deviceFix: DeviceLocationFix?
     let radius: WeatherRadius
+    let imagery: RasterFrameSource?
+    let imageryOpacity: Double
+    let hazards: Data?
+    let warnings: Data?
+    let onWeatherFeature: (String) -> Void
+    let onTileError: (Bool) -> Void
     let onViewportChange: (MapViewport, Bool) -> Void
     let onSelect: (WeatherLocation) -> Void
     let onStyleReady: () -> Void
@@ -36,6 +42,15 @@ struct WeatherMapCanvas: UIViewRepresentable {
 
         let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectPoint(_:)))
         map.addGestureRecognizer(press)
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectWeather(_:)))
+        tap.delegate = context.coordinator
+        for recognizer in map.gestureRecognizers ?? [] {
+            if let existing = recognizer as? UITapGestureRecognizer, existing.numberOfTapsRequired > 1 {
+                tap.require(toFail: existing)
+            }
+        }
+        map.addGestureRecognizer(tap)
         return map
     }
 
@@ -43,6 +58,7 @@ struct WeatherMapCanvas: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.canvas = self
         coordinator.renderSelection()
+        coordinator.renderWeather(in: map)
         if let focus, coordinator.lastFocus != focus {
             coordinator.lastFocus = focus
             map.setCenter(Self.coordinate(focus.point), animated: !UIAccessibility.isReduceMotionEnabled)
@@ -54,9 +70,10 @@ struct WeatherMapCanvas: UIViewRepresentable {
         return CLLocationCoordinate2D(latitude: min(max(point.latitude, -limit), limit), longitude: point.longitude)
     }
 
-    final class Coordinator: NSObject, MLNMapViewDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var canvas: WeatherMapCanvas
         var lastFocus: Focus?
+        private let weather = WeatherOverlayRenderer()
         private var radiusSource: MLNShapeSource?
         private var selectedSource: MLNShapeSource?
         private var deviceSource: MLNShapeSource?
@@ -95,7 +112,11 @@ struct WeatherMapCanvas: UIViewRepresentable {
             deviceSource = addMarker("device-location", color: .systemBlue, radius: 6, to: style)
             renderedRadius = nil
             renderedDevice = nil
+            if let marker = style.layer(withIdentifier: "selected-location") {
+                weather.install(in: style, below: marker)
+            }
             renderSelection()
+            renderWeather(in: mapView)
             DispatchQueue.main.async { [weak self] in self?.canvas.onStyleReady() }
         }
 
@@ -125,6 +146,41 @@ struct WeatherMapCanvas: UIViewRepresentable {
             }
         }
 
+        func renderWeather(in map: MLNMapView) {
+            guard let style = map.style, let anchor = style.layer(withIdentifier: "search-radius-fill") else { return }
+            weather.updateVectors(hazards: canvas.hazards, warnings: canvas.warnings)
+            let change = weather.updateRaster(canvas.imagery, opacity: canvas.imageryOpacity, in: style, below: anchor)
+            if change.changed {
+                DispatchQueue.main.async { [weak self] in self?.canvas.onTileError(change.unavailable) }
+            }
+        }
+
+        @objc func selectWeather(_ recognizer: UITapGestureRecognizer) {
+            guard let map = recognizer.view as? MLNMapView,
+                  let id = weather.featureID(at: recognizer.location(in: map), in: map) else { return }
+            canvas.onWeatherFeature(id)
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTapsRequired == 1 &&
+            (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 1
+        }
+
+        func mapView(
+            _ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int,
+            z: Int, wrap: Int, overscaledZ: Int, sourceID: String
+        ) {
+            guard operation == .error || operation == .endParse else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self,
+                      let hasErrors = weather.updateTileStatus(operation, sourceID: sourceID, x: x, y: y, z: z)
+                else { return }
+                canvas.onTileError(hasErrors)
+            }
+        }
+
         @objc func selectPoint(_ recognizer: UILongPressGestureRecognizer) {
             guard recognizer.state == .began, let map = recognizer.view as? MLNMapView else { return }
             let coordinate = map.convert(recognizer.location(in: map), toCoordinateFrom: map)
@@ -142,7 +198,11 @@ struct WeatherMapCanvas: UIViewRepresentable {
                 .gestureZoomOut, .gestureOneFingerZoom
             ]
             let userInitiated = !reason.intersection(gestures).isEmpty
-            DispatchQueue.main.async { [weak self] in self?.canvas.onViewportChange(viewport, userInitiated) }
+            let clearedErrors = userInitiated && weather.clearTileErrors()
+            DispatchQueue.main.async { [weak self] in
+                self?.canvas.onViewportChange(viewport, userInitiated)
+                if clearedErrors { self?.canvas.onTileError(false) }
+            }
         }
 
         private func addMarker(_ identifier: String, color: UIColor, radius: Double, to style: MLNStyle) -> MLNShapeSource {

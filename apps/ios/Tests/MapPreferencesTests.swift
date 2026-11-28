@@ -23,6 +23,7 @@ struct MapPreferencesTests {
         preferences.viewport = viewport
         preferences.temperatureScale = .fahrenheit
         preferences.setLayer("radar", visible: false)
+        preferences.imageryLayerID = "satellite"
 
         let restored = MapPreferences(defaults: defaults)
         #expect(restored.manualLocation == point)
@@ -31,6 +32,7 @@ struct MapPreferencesTests {
         #expect(restored.temperatureScale == .fahrenheit)
         #expect(!restored.isLayerVisible("radar"))
         #expect(restored.isLayerVisible("satellite"))
+        #expect(restored.imageryLayerID == "satellite")
 
         restored.setLayer("radar", visible: true)
         #expect(MapPreferences(defaults: defaults).isLayerVisible("radar"))
