@@ -1,0 +1,114 @@
+import { Map, Marker, AttributionControl, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import { Minus, Plus, LocateFixed } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { FeatureCollection } from "geojson";
+import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { SOFIA, type Location } from "./weather";
+
+setWorkerUrl(workerUrl);
+
+const CAMERA_ZOOM = 9;
+
+interface Props {
+  location: Location;
+  features: FeatureCollection;
+  onLocation: (location: Location) => void;
+  onHazard: (id: string) => void;
+}
+
+export function WeatherMap(props: Props) {
+  const element = useRef<HTMLDivElement>(null);
+  const map = useRef<Map | null>(null);
+  const marker = useRef<Marker | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!element.current) return;
+    let instance: Map;
+    try {
+      instance = new Map({
+        container: element.current, center: [SOFIA.longitude, SOFIA.latitude], zoom: CAMERA_ZOOM,
+        style: "https://tiles.openfreemap.org/styles/positron", attributionControl: false,
+        maxZoom: 16,
+      });
+    } catch {
+      setMessage("The interactive map requires WebGL.");
+      return;
+    }
+    map.current = instance;
+    instance.addControl(new AttributionControl({ compact: true }), "bottom-right");
+    const dot = document.createElement("div");
+    dot.className = "map-marker";
+    marker.current = new Marker({ element: dot }).setLngLat([SOFIA.longitude, SOFIA.latitude]).addTo(instance);
+    let mapLoaded = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!mapLoaded) {
+        setMessage("Basemap unavailable. Weather overlays are still visible.");
+        instance.setStyle({
+          version: 8, sources: {},
+          layers: [{ id: "fallback", type: "background", paint: { "background-color": "#d9e4dd" } }],
+        });
+      }
+    }, 6500);
+    instance.on("style.load", () => {
+      mapLoaded = true;
+      instance.addSource("weather", { type: "geojson", data: latest.current.features });
+      const color: ["match", ["get", string], string, string, string] =
+        ["match", ["get", "origin"], "OFFICIAL", "#a03bb6", "#dd8628"];
+      instance.addLayer({ id: "weather-fill", type: "fill", source: "weather", paint: {
+        "fill-color": color, "fill-opacity": 0.19,
+      } });
+      instance.addLayer({ id: "weather-line", type: "line", source: "weather", paint: {
+        "line-color": color, "line-width": 2,
+        "line-dasharray": [2, 2],
+      } });
+      instance.addLayer({ id: "weather-points", type: "circle", source: "weather",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-color": color, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
+      });
+    });
+    instance.on("click", (event) => {
+      const hit = instance.getLayer("weather-fill") && instance.queryRenderedFeatures(event.point, {
+        layers: ["weather-points", "weather-line"],
+      })[0];
+      if (hit?.properties.id) {
+        latest.current.onHazard(String(hit.properties.id));
+      } else {
+        const point = event.lngLat.wrap();
+        latest.current.onLocation({ latitude: Number(point.lat.toFixed(5)), longitude: Number(point.lng.toFixed(5)) });
+      }
+    });
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      marker.current?.remove();
+      instance.remove();
+      map.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    (map.current?.getSource("weather") as GeoJSONSource | undefined)?.setData(props.features);
+  }, [props.features]);
+
+  useEffect(() => {
+    const center: [number, number] = [props.location.longitude, props.location.latitude];
+    marker.current?.setLngLat(center);
+    map.current?.easeTo({ center, duration: 420, essential: false });
+  }, [props.location]);
+
+  return <>
+    <div ref={element} className="map-canvas" aria-label="Interactive weather map" />
+    {message && <div className="map-message" role="status">{message}</div>}
+    <div className="map-controls" aria-label="Map controls">
+      <button title="Zoom in" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={19}/></button>
+      <button title="Zoom out" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={19}/></button>
+      <button title="Center map" aria-label="Center map" onClick={() => map.current?.easeTo({
+        center: [props.location.longitude, props.location.latitude], zoom: CAMERA_ZOOM,
+      })}><LocateFixed size={18}/></button>
+    </div>
+  </>;
+}

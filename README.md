@@ -9,6 +9,7 @@ feasibility checks. The backend now serves the v1 weather API from synthetic fix
 | --- | --- |
 | `apps/ios` | SwiftUI and XcodeGen scaffold |
 | `apps/admin` | React and TypeScript scaffold |
+| `apps/web` | Browser weather map and fixture dashboard |
 | `backend` | FastAPI, shared models and typed provider interfaces |
 | `contracts` | OpenAPI 3.1, standalone JSON Schemas and synthetic payloads |
 | `infrastructure` | Local Compose with backend, PostGIS and Redis |
@@ -42,6 +43,8 @@ Queries outside the synthetic Sofia area return empty weather data.
 Fixture timestamps are fixed and radius is validated but does not perform
 a spatial search in fixture mode. Layer URL templates are placeholders. Set
 `STORMWATCH_FIXTURE_DIR` to load another set of contract examples.
+
+For the end-user browser app, see the [web client setup](apps/web/README.md).
 
 ## Persistence
 
