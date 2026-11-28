@@ -41,8 +41,17 @@ struct HazardDetails: View {
                          format: .measurement(width: .abbreviated, usage: .asProvided))
                 }
             }
+            if let distance = hazard.distanceKm {
+                LabeledContent("Distance from selected location") {
+                    Text(Measurement(value: distance, unit: UnitLength.kilometers),
+                         format: .measurement(width: .abbreviated, usage: .asProvided))
+                }
+            }
         }
         Section("Timing and source") {
+            LabeledContent("Issued") {
+                Text(hazard.issuedAt, format: .dateTime.month().day().hour().minute())
+            }
             LabeledContent("Starts") {
                 Text(hazard.startsAt, format: .dateTime.month().day().hour().minute())
             }

@@ -21,8 +21,32 @@ requests can still use a manually entered point beyond that range.
 The app runs in demo mode by default and bundles the shared synthetic weather
 fixtures. They cover the Sofia area. **Try Sofia Demo** explicitly selects that
 sample location. Backend mode queries the configured StormWatch backend with
-the device or manually entered coordinates. The layer catalog's example tile
-URLs are placeholders.
+the device or manually entered coordinates.
+
+## Weather layers
+
+After choosing a location, open **Map → Weather Layers**. Choose Radar,
+Satellite, or a compatible forecast or visibility layer supplied by the
+backend. Use the left and right frame buttons to move through the available
+timestamps. The map shows UTC and distinguishes observation times from
+forecast validity. The imagery picker displays one frame at a time, with
+optional opacity adjustment.
+
+The sheet has separate controls for official warnings and StormWatch hazards.
+Tap a map feature or select a report from the sheet to see the provider,
+timing, severity, and any official authority or distance supplied by the API.
+MapLibre draws imagery below the vector weather layers. Unavailable,
+unsupported, expired, and stale frame states stay visible in the timeline.
+
+Mock mode includes four synthetic 256 px image tiles
+for Sofia, georeferenced to XYZ z6/x36/y23. Their times and attribution come
+from the shared layer catalog. Backend mode uses the actual HTTPS XYZ
+templates supplied by the backend, including backend-relative paths and
+configured local loopback endpoints. The example URLs remain unavailable in
+backend mode. Live imagery availability depends on the staging catalog and
+its authorized tile service.
+The renderer overzooms RainViewer tiles above zoom 7 and EUMETSAT tiles
+above zoom 8, matching the adapters' current defaults.
 
 The offline basemap uses the Natural Earth 1:110m Admin 0 Countries dataset,
 version 5.1.2, with source attributes reduced to country names. Natural Earth
@@ -53,7 +77,8 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
 The StormWatch scheme runs unit tests and UI coverage for the Sofia demo,
-Overview and Layers, and saved map selection and radius.
+Overview and Layers, saved map selection and radius, and the map timeline
+and warning details.
 
 ```sh
 xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
