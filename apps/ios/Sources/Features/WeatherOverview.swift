@@ -5,6 +5,7 @@ struct WeatherOverview: View {
     let isDemo: Bool
     let location: WeatherLocation
     let locationSection: WeatherLocationSection
+    let temperatureScale: TemperatureScale
     @State private var summary = WeatherLoader<SummaryResponse>()
     @State private var warnings = WeatherLoader<WarningResponse>()
 
@@ -17,7 +18,8 @@ struct WeatherOverview: View {
                     FeedStatus(stale: response.current.stale, partial: response.current.partial)
                     if let observation = response.current.observation {
                         WeatherMeasurements(
-                            temperatureC: observation.temperatureC, visibilityM: observation.visibilityM
+                            temperatureC: observation.temperatureC, visibilityM: observation.visibilityM,
+                            temperatureScale: temperatureScale
                         )
                         LabeledContent("Observed") {
                             Text(observation.observedAt, format: .dateTime.month().day().hour().minute())
@@ -38,7 +40,8 @@ struct WeatherOverview: View {
                             Text(forecast.validAt, format: .dateTime.month().day().hour().minute())
                                 .font(.headline)
                             WeatherMeasurements(
-                                temperatureC: forecast.temperatureC, visibilityM: forecast.visibilityM
+                                temperatureC: forecast.temperatureC, visibilityM: forecast.visibilityM,
+                                temperatureScale: temperatureScale
                             )
                             Text(forecast.source.attribution).font(.footnote).foregroundStyle(.secondary)
                         }
@@ -117,11 +120,12 @@ struct WeatherOverview: View {
 private struct WeatherMeasurements: View {
     let temperatureC: Double?
     let visibilityM: Double?
+    let temperatureScale: TemperatureScale
 
     var body: some View {
         if let temperatureC {
             LabeledContent("Temperature") {
-                Text(Measurement(value: temperatureC, unit: UnitTemperature.celsius),
+                Text(temperatureScale.temperature(celsius: temperatureC),
                      format: .measurement(width: .abbreviated, usage: .asProvided))
             }
         }

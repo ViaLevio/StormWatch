@@ -3,7 +3,7 @@ import CoreLocation
 @MainActor
 final class CoreLocationService: NSObject, LocationService, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private var completion: ((Result<WeatherLocation, LocationFailure>) -> Void)?
+    private var completion: ((Result<DeviceLocationFix, LocationFailure>) -> Void)?
     var authorizationDidChange: (() -> Void)?
 
     override init() {
@@ -22,11 +22,15 @@ final class CoreLocationService: NSObject, LocationService, @preconcurrency CLLo
         }
     }
 
+    var isReducedAccuracy: Bool {
+        manager.accuracyAuthorization == .reducedAccuracy
+    }
+
     func requestAuthorization() {
         manager.requestWhenInUseAuthorization()
     }
 
-    func requestLocation(completion: @escaping (Result<WeatherLocation, LocationFailure>) -> Void) {
+    func requestLocation(completion: @escaping (Result<DeviceLocationFix, LocationFailure>) -> Void) {
         self.completion = completion
         manager.requestLocation()
     }
@@ -48,7 +52,12 @@ final class CoreLocationService: NSObject, LocationService, @preconcurrency CLLo
             finish(.failure(.unavailable))
             return
         }
-        finish(.success(WeatherLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)))
+        let location = WeatherLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+        finish(.success(DeviceLocationFix(
+            location: location,
+            horizontalAccuracyMeters: fix.horizontalAccuracy,
+            isReducedAccuracy: isReducedAccuracy
+        )))
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -59,7 +68,7 @@ final class CoreLocationService: NSObject, LocationService, @preconcurrency CLLo
         }
     }
 
-    private func finish(_ result: Result<WeatherLocation, LocationFailure>) {
+    private func finish(_ result: Result<DeviceLocationFix, LocationFailure>) {
         let callback = completion
         completion = nil
         callback?(result)

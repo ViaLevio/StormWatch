@@ -4,6 +4,7 @@ struct WeatherLayersView: View {
     let client: any WeatherAPIClient
     let location: WeatherLocation
     let locationSection: WeatherLocationSection
+    let preferences: MapPreferences
     @State private var catalog = WeatherLoader<LayerResponse>()
 
     var body: some View {
@@ -16,10 +17,13 @@ struct WeatherLayersView: View {
                         FeedStatus(stale: response.stale, partial: response.partial)
                     }
                 }
+                let visibleLayers = response.layers.filter { preferences.isLayerVisible($0.id) }
                 if response.layers.isEmpty {
                     Text("No weather layers available.").foregroundStyle(.secondary)
+                } else if visibleLayers.isEmpty {
+                    Text("No layers selected.").foregroundStyle(.secondary)
                 }
-                ForEach(response.layers) { layer in
+                ForEach(visibleLayers) { layer in
                     Section(layer.title) {
                         if layer.frames.isEmpty {
                             Text("No frames available.").foregroundStyle(.secondary)
@@ -45,6 +49,22 @@ struct WeatherLayersView: View {
                             }
                         }
                         Text(layer.attribution).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .toolbar {
+            if case .loaded(let response) = catalog.state, !response.layers.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        ForEach(response.layers) { layer in
+                            Toggle(layer.title, isOn: Binding(
+                                get: { preferences.isLayerVisible(layer.id) },
+                                set: { preferences.setLayer(layer.id, visible: $0) }
+                            ))
+                        }
+                    } label: {
+                        Label("Layer preferences", systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
             }

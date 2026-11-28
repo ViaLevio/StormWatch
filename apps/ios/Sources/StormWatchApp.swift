@@ -33,27 +33,44 @@ struct StormWatchApp: App {
 private struct WeatherHome: View {
     private enum Tab: Hashable {
         case overview
+        case map
         case layers
     }
 
     let client: any WeatherAPIClient
     let isDemo: Bool
-    @State private var locationModel = WeatherLocationModel(service: CoreLocationService())
+    @State private var locationModel = WeatherLocationModel(
+        service: CoreLocationService(), preferences: MapPreferences(defaults: .standard)
+    )
     @State private var isEnteringCoordinates = false
     @State private var selectedTab = Tab.overview
 
     var body: some View {
         TabView(selection: $selectedTab) {
             weatherScreen("StormWatch") { location in
-                WeatherOverview(client: client, isDemo: isDemo, location: location, locationSection: locationSection)
+                WeatherOverview(
+                    client: client, isDemo: isDemo, location: location, locationSection: locationSection,
+                    temperatureScale: locationModel.preferences.temperatureScale
+                )
             }
             .tabItem {
                 Label("Overview", systemImage: "cloud.sun")
             }
             .tag(Tab.overview)
 
+            NavigationStack {
+                WeatherMapView(model: locationModel, editLocation: { isEnteringCoordinates = true })
+            }
+            .tabItem {
+                Label("Map", systemImage: "map")
+            }
+            .tag(Tab.map)
+
             weatherScreen("Weather layers") { location in
-                WeatherLayersView(client: client, location: location, locationSection: locationSection)
+                WeatherLayersView(
+                    client: client, location: location, locationSection: locationSection,
+                    preferences: locationModel.preferences
+                )
             }
             .tabItem {
                 Label("Layers", systemImage: "square.3.layers.3d")
@@ -76,7 +93,8 @@ private struct WeatherHome: View {
         NavigationStack {
             Group {
                 if let selection = locationModel.selection {
-                    content(selection.location)
+                    let location = locationModel.preferences.weatherLocation(for: selection.location)
+                    content(location).id(location)
                 } else {
                     List { locationSection }
                 }

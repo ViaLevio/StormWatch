@@ -1,0 +1,12 @@
+{
+  "version": 8,
+  "name": "StormWatch offline basemap",
+  "sources": {},
+  "layers": [
+    {
+      "id": "water",
+      "type": "background",
+      "paint": { "background-color": "#162b3c" }
+    }
+  ]
+}

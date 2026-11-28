@@ -15,13 +15,20 @@ enum LocationFailure: Error, Equatable {
     case timedOut
 }
 
+struct DeviceLocationFix: Equatable {
+    let location: WeatherLocation
+    let horizontalAccuracyMeters: Double
+    let isReducedAccuracy: Bool
+}
+
 @MainActor
 protocol LocationService: AnyObject {
     var authorization: LocationAuthorization { get }
+    var isReducedAccuracy: Bool { get }
     var authorizationDidChange: (() -> Void)? { get set }
 
     func requestAuthorization()
-    func requestLocation(completion: @escaping (Result<WeatherLocation, LocationFailure>) -> Void)
+    func requestLocation(completion: @escaping (Result<DeviceLocationFix, LocationFailure>) -> Void)
     func cancelLocationRequest()
 }
 
@@ -50,6 +57,9 @@ final class WeatherLocationModel {
 
     private(set) var selection: WeatherLocationSelection?
     private(set) var activity: Activity = .idle
+    private(set) var deviceFix: DeviceLocationFix?
+    private var lastFixWasAutomatic = false
+    let preferences: MapPreferences
 
     @ObservationIgnored private let service: any LocationService
     @ObservationIgnored private let timeout: Duration
@@ -57,9 +67,11 @@ final class WeatherLocationModel {
     @ObservationIgnored private var timeoutTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
-    init(service: any LocationService, timeout: Duration = .seconds(15)) {
+    init(service: any LocationService, preferences: MapPreferences? = nil, timeout: Duration = .seconds(15)) {
         self.service = service
         self.timeout = timeout
+        self.preferences = preferences ?? MapPreferences()
+        selection = self.preferences.manualLocation.map(WeatherLocationSelection.manual)
         service.authorizationDidChange = { [weak self] in self?.authorizationChanged() }
     }
 
@@ -67,11 +79,20 @@ final class WeatherLocationModel {
         activity == .requestingPermission || activity == .locating
     }
 
+    var mapFocusPoint: WeatherLocation? {
+        if case .device = selection, lastFixWasAutomatic, preferences.viewport != nil {
+            return nil
+        }
+        return selection?.location
+    }
+
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
         guard selection == nil, !isBusy else { return }
-        if service.authorization != .notDetermined {
+        if service.authorization == .authorized {
+            requestDeviceLocation(automatic: true)
+        } else if service.authorization != .notDetermined {
             useCurrentLocation()
         }
     }
@@ -92,6 +113,8 @@ final class WeatherLocationModel {
     }
 
     func useManualLocation(_ location: WeatherLocation) {
+        preferences.manualLocation = location
+        preferences.viewport = nil
         select(.manual(location))
     }
 
@@ -109,11 +132,19 @@ final class WeatherLocationModel {
         let authorization = service.authorization
         switch authorization {
         case .authorized:
+            if service.isReducedAccuracy, let fix = deviceFix, !fix.isReducedAccuracy {
+                deviceFix = nil
+                if case .device = selection {
+                    selection = nil
+                    if !isBusy { requestDeviceLocation(automatic: true) }
+                }
+            }
             let wasBlocked = activity == .failed(.denied) || activity == .failed(.restricted)
             if activity == .requestingPermission || (hasStarted && selection == nil && wasBlocked) {
                 requestDeviceLocation()
             }
         case .denied, .restricted, .notDetermined:
+            deviceFix = nil
             let wasUsingDevice: Bool
             if case .device = selection {
                 selection = nil
@@ -133,7 +164,7 @@ final class WeatherLocationModel {
         }
     }
 
-    private func requestDeviceLocation() {
+    private func requestDeviceLocation(automatic: Bool = false) {
         let id = UUID()
         pendingRequest = id
         activity = .locating
@@ -147,21 +178,34 @@ final class WeatherLocationModel {
             self?.receive(.failure(.timedOut), for: id)
         }
         service.requestLocation { [weak self] result in
-            self?.receive(result, for: id)
+            self?.receive(result, for: id, automatic: automatic)
         }
     }
 
-    private func receive(_ result: Result<WeatherLocation, LocationFailure>, for id: UUID) {
+    private func receive(
+        _ result: Result<DeviceLocationFix, LocationFailure>, for id: UUID, automatic: Bool = false
+    ) {
         guard pendingRequest == id else { return }
         endRequest()
 
         switch result {
-        case .success(let location):
-            selection = .device(location)
+        case .success(let fix):
+            if service.isReducedAccuracy && !fix.isReducedAccuracy {
+                deviceFix = nil
+                if case .device = selection { selection = nil }
+                activity = .failed(.unavailable)
+                return
+            }
+            deviceFix = fix
+            lastFixWasAutomatic = automatic
+            preferences.manualLocation = nil
+            if !automatic { preferences.viewport = nil }
+            selection = .device(fix.location)
             activity = .idle
         case .failure(let failure):
-            if failure == .denied || failure == .restricted, case .device = selection {
-                selection = nil
+            if failure == .denied || failure == .restricted {
+                deviceFix = nil
+                if case .device = selection { selection = nil }
             }
             activity = .failed(failure)
         }
