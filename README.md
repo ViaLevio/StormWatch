@@ -152,8 +152,8 @@ implementation and acceptance criteria.
 [Agent 2 plan](docs/agent-tasks/agent-2-ios-application.md)
 
 - [x] **Phase 0 iOS scaffold.** Add the SwiftUI entry point, XcodeGen configuration, and CI build.
-- [ ] **B1 · App foundation.** Build feature navigation, view models, typed weather decoding, mock and staging clients, and their tests.
-- [ ] **B2 · MapLibre and geolocation.** Add the native map, location permission flow, manual location selection, radius controls, and saved map preferences.
+- [x] **B1 · App foundation.** Build feature navigation, view models, typed weather decoding, mock and staging clients, and their tests.
+- [x] **B2 · MapLibre and geolocation.** Add the native map, location permission flow, manual location selection, radius controls, and saved map preferences.
 - [ ] **B3 · Weather layers and time controls.** Render hazard and warning geometry, radar and satellite frames, attribution, and freshness states.
 - [ ] **B4 · Weather dashboard and settings.** Add conditions, forecasts, hazard details, saved locations, alert preferences, and accessibility.
 - [ ] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
