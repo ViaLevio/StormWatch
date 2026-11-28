@@ -64,7 +64,8 @@ implementation and acceptance criteria.
 
 - [x] **Browser weather map starter.** Add the Sofia map, location selection, current conditions, forecasts, and hazard and warning controls. Verify desktop and mobile behavior in Chrome and pass the four web tests and production build. [Web setup](apps/web/README.md)
 - [x] **Local web API mode.** Verify that the browser displays summary and warning responses from the local FastAPI fixture backend.
-- [ ] **Web radar and satellite controls.** Read the v1 layer catalog, select frames, and show timestamps, attribution, and imagery availability.
+- [x] **Web radar and satellite controls.** Read the v1 layer catalog, select dated frames, and display timestamps, attribution, and availability. Supported raster tiles render below hazards and warnings.
+- [ ] **Live web imagery.** Connect approved radar and satellite frames from provider ingestion. The current shared fixture catalog contains placeholders.
 - [ ] **Web CI and hosting.** Add dedicated web checks and verify a hosted deployment.
 - [ ] **Admin provider dashboard.** Connect the existing scaffold to the protected provider-status endpoint.
 

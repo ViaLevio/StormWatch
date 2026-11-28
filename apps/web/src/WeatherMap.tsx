@@ -1,9 +1,10 @@
-import { Map, Marker, AttributionControl, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import { Map, Marker, AttributionControl, setWorkerUrl, type GeoJSONSource, type MapSourceDataEvent } from "maplibre-gl";
 import { Minus, Plus, LocateFixed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import type { RasterOverlay } from "./imagery";
 import { SOFIA, type Location } from "./weather";
 
 setWorkerUrl(workerUrl);
@@ -13,6 +14,7 @@ const CAMERA_ZOOM = 9;
 interface Props {
   location: Location;
   features: FeatureCollection;
+  imagery?: RasterOverlay;
   onLocation: (location: Location) => void;
   onHazard: (id: string) => void;
 }
@@ -24,6 +26,9 @@ export function WeatherMap(props: Props) {
   const latest = useRef(props);
   latest.current = props;
   const [message, setMessage] = useState("");
+  const [styleRevision, setStyleRevision] = useState(0);
+  const [failedImagery, setFailedImagery] = useState<RasterOverlay>();
+  const imageryRevision = useRef(0);
 
   useEffect(() => {
     if (!element.current) return;
@@ -69,6 +74,7 @@ export function WeatherMap(props: Props) {
         filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-color": color, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
       });
+      setStyleRevision((version) => version + 1);
     });
     instance.on("click", (event) => {
       const hit = instance.getLayer("weather-fill") && instance.queryRenderedFeatures(event.point, {
@@ -95,6 +101,43 @@ export function WeatherMap(props: Props) {
   }, [props.features]);
 
   useEffect(() => {
+    const instance = map.current;
+    const frame = props.imagery;
+    if (!instance || !frame || !styleRevision || !instance.getLayer("weather-fill")) return;
+    const id = `weather-imagery-${++imageryRevision.current}`;
+    let tileLoaded = false;
+    setFailedImagery(undefined);
+    const showUnavailable = () => { if (!tileLoaded) setFailedImagery(frame); };
+    const timer = window.setTimeout(showUnavailable, 8000);
+    const tileReady = (event: MapSourceDataEvent) => {
+      if (event.sourceId === id && event.coord) {
+        tileLoaded = true;
+        window.clearTimeout(timer);
+        setFailedImagery(undefined);
+      }
+    };
+    const tileFailed = (event: object) => {
+      if ("sourceId" in event && event.sourceId === id) showUnavailable();
+    };
+    instance.on("error", tileFailed);
+    instance.on("sourcedata", tileReady);
+    instance.addSource(id, { type: "raster", tiles: [frame.url], bounds: frame.bounds, tileSize: 256 });
+    instance.addLayer(
+      { id, type: "raster", source: id, paint: { "raster-opacity": 0.68, "raster-fade-duration": 0 } },
+      "weather-fill",
+    );
+
+    return () => {
+      window.clearTimeout(timer);
+      instance.off("error", tileFailed);
+      instance.off("sourcedata", tileReady);
+      if (map.current !== instance) return;
+      if (instance.getLayer(id)) instance.removeLayer(id);
+      if (instance.getSource(id)) instance.removeSource(id);
+    };
+  }, [props.imagery, styleRevision]);
+
+  useEffect(() => {
     const center: [number, number] = [props.location.longitude, props.location.latitude];
     marker.current?.setLngLat(center);
     map.current?.easeTo({ center, duration: 420, essential: false });
@@ -103,6 +146,9 @@ export function WeatherMap(props: Props) {
   return <>
     <div ref={element} className="map-canvas" aria-label="Interactive weather map" />
     {message && <div className="map-message" role="status">{message}</div>}
+    {props.imagery && <div className="imagery-attribution">{props.imagery.attribution}</div>}
+    {failedImagery === props.imagery && props.imagery &&
+      <div className="map-message" role="status">Imagery tiles are unavailable for this frame.</div>}
     <div className="map-controls" aria-label="Map controls">
       <button title="Zoom in" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={19}/></button>
       <button title="Zoom out" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={19}/></button>

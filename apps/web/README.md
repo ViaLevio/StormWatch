@@ -2,6 +2,12 @@
 
 A browser weather map for end users. The initial view uses the shared synthetic
 Sofia fixtures directly, with separate hazard and official warning layers.
+Select Radar or Satellite to browse dated frames. The bundled catalog's tile
+URLs are placeholders. These frames show metadata and an unavailable message.
+API mode reads the live catalog route and renders compatible Web Mercator XYZ
+raster tiles below the hazard overlays. Tiles must be accessible to the browser
+via HTTPS or a same-origin path.
+
 Click the map to select a point or use the browser location control. A point
 outside the Sofia fixture coverage displays an empty weather panel.
 

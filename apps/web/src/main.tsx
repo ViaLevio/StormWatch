@@ -5,6 +5,7 @@ import {
   MapPin, Radio, ShieldAlert, TriangleAlert, Wind, X, Zap,
 } from "lucide-react";
 import { apiMode, getWeather } from "./data";
+import { ImageryControls, useImagery } from "./ImageryControls";
 import { WeatherMap } from "./WeatherMap";
 import {
   coversDemo, displayTime, hazardTitle, mapFeatures, SOFIA,
@@ -14,6 +15,7 @@ import "./theme.css";
 
 function Dashboard() {
   const [location, setLocation] = useState<Location>(SOFIA);
+  const imagery = useImagery(location);
   const [weather, setWeather] = useState<Awaited<ReturnType<typeof getWeather>>>();
   const [showHazards, setShowHazards] = useState(true);
   const [showWarnings, setShowWarnings] = useState(true);
@@ -105,7 +107,7 @@ function Dashboard() {
 
     <main className="dashboard">
       <section className="map-panel" aria-label="Weather map">
-        <WeatherMap location={location} features={features} onLocation={chooseLocation} onHazard={setSelected} />
+        <WeatherMap location={location} features={features} imagery={imagery.overlay} onLocation={chooseLocation} onHazard={setSelected} />
         <div className="map-toolbar">
           <div className="location-caption">
             <MapPin size={19} />
@@ -183,6 +185,7 @@ function Dashboard() {
           </ul>
           {active && <EventDetails event={active} onClose={() => setSelected(undefined)} />}
         </section>
+        <ImageryControls imagery={imagery} />
         {observation && <footer className="source">Source · {observation.source.attribution}</footer>}
       </aside>
     </main>
