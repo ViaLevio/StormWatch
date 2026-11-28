@@ -1,0 +1,108 @@
+from typing import Annotated, cast
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
+
+from stormwatch.api.errors import ApiError
+from stormwatch.domain import models
+from stormwatch.services.weather import LayerCatalog, WeatherQuery, WeatherService
+
+router = APIRouter(prefix="/weather", tags=["weather"])
+Latitude = Annotated[float, Query(ge=-90, le=90)]
+Longitude = Annotated[float, Query(ge=-180, le=180)]
+Radius = Annotated[float | None, Query(alias="radiusKm", ge=1, le=100)]
+At = Annotated[models.Timestamp | None, Query()]
+
+
+def get_weather(request: Request) -> WeatherService:
+    service = cast(WeatherService | None, request.app.state.weather)
+    if service is None:
+        raise ApiError(503, "WEATHER_UNAVAILABLE", "Weather data is unavailable")
+    return service
+
+
+def get_layers(request: Request) -> LayerCatalog:
+    service = cast(LayerCatalog | None, request.app.state.layers)
+    if service is None:
+        raise ApiError(503, "LAYERS_UNAVAILABLE", "Weather layers are unavailable")
+    return service
+
+
+Weather = Annotated[WeatherService, Depends(get_weather)]
+Layers = Annotated[LayerCatalog, Depends(get_layers)]
+
+
+class GeoJSONResponse(JSONResponse):
+    media_type = "application/geo+json"
+
+
+@router.get("/current")
+def current(latitude: Latitude, longitude: Longitude, service: Weather) -> models.CurrentResponse:
+    return service.current(WeatherQuery(latitude, longitude))
+
+
+@router.get("/forecast")
+def forecast(
+    latitude: Latitude,
+    longitude: Longitude,
+    service: Weather,
+    start: Annotated[models.Timestamp | None, Query(alias="startsAt")] = None,
+    end: Annotated[models.Timestamp | None, Query(alias="endsAt")] = None,
+) -> models.ForecastResponse:
+    if start is not None and end is not None and start > end:
+        raise ApiError(422, "VALIDATION_ERROR", "startsAt must be on or before endsAt")
+    return service.forecast(WeatherQuery(latitude, longitude), start, end)
+
+
+@router.get("/summary")
+def summary(
+    latitude: Latitude, longitude: Longitude, service: Weather, radius: Radius = None
+) -> models.SummaryResponse:
+    return service.summary(WeatherQuery(latitude, longitude, radius))
+
+
+@router.get("/hazards")
+def hazards(
+    latitude: Latitude,
+    longitude: Longitude,
+    service: Weather,
+    radius: Radius = None,
+    at: At = None,
+    types: Annotated[list[models.HazardType] | None, Query(max_length=20)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
+) -> models.HazardResponse:
+    results = service.hazards(WeatherQuery(latitude, longitude, radius, at), types or [])
+    end = offset + limit
+    return results.model_copy(
+        update={
+            "hazards": results.hazards[offset:end],
+            "next_offset": end if end < len(results.hazards) and end <= 10_000 else None,
+        }
+    )
+
+
+@router.get("/hazards/{id}", responses={404: {"model": models.ErrorResponse}})
+def hazard(id: str, service: Weather) -> models.WeatherHazard:
+    result = service.hazard(id)
+    if result is None:
+        raise ApiError(404, "HAZARD_NOT_FOUND", "Hazard not found")
+    return result
+
+
+@router.get("/warnings", response_class=GeoJSONResponse)
+def warnings(
+    latitude: Latitude,
+    longitude: Longitude,
+    service: Weather,
+    radius: Radius = None,
+    at: At = None,
+) -> models.WarningResponse:
+    return service.warnings(WeatherQuery(latitude, longitude, radius, at))
+
+
+@router.get("/layers")
+def layers(
+    latitude: Latitude, longitude: Longitude, service: Layers, at: At = None
+) -> models.LayerResponse:
+    return service.layers(WeatherQuery(latitude, longitude, at=at))

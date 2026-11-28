@@ -1,6 +1,69 @@
 {
   "components": {
     "schemas": {
+      "AlertPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hazardTypes": {
+            "items": {
+              "$ref": "#/components/schemas/HazardType"
+            },
+            "maxItems": 9,
+            "title": "Hazardtypes",
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "title": "AlertPreferences",
+        "type": "object"
+      },
+      "CurrentLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "consentedAt": {
+            "format": "date-time",
+            "title": "Consentedat",
+            "type": "string"
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "radiusKm": {
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Radiuskm",
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "radiusKm",
+          "consentedAt",
+          "updatedAt"
+        ],
+        "title": "CurrentLocation",
+        "type": "object"
+      },
       "CurrentResponse": {
         "additionalProperties": false,
         "properties": {
@@ -36,6 +99,39 @@
           "observation"
         ],
         "title": "CurrentResponse",
+        "type": "object"
+      },
+      "DeviceRegistration": {
+        "additionalProperties": false,
+        "properties": {
+          "platform": {
+            "enum": [
+              "IOS",
+              "ANDROID"
+            ],
+            "title": "Platform",
+            "type": "string"
+          },
+          "pushToken": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "pattern": "^[!-~]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pushtoken"
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "title": "DeviceRegistration",
         "type": "object"
       },
       "ErrorResponse": {
@@ -189,6 +285,19 @@
             "title": "Hazards",
             "type": "array"
           },
+          "nextOffset": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nextoffset"
+          },
           "partial": {
             "title": "Partial",
             "type": "boolean"
@@ -273,6 +382,42 @@
           "layers"
         ],
         "title": "LayerResponse",
+        "type": "object"
+      },
+      "LocationUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "const": true,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "radiusKm": {
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Radiuskm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "radiusKm",
+          "consent"
+        ],
+        "title": "LocationUpdate",
         "type": "object"
       },
       "MultiPolygon": {
@@ -657,6 +802,125 @@
           "coordinates"
         ],
         "title": "Polygon",
+        "type": "object"
+      },
+      "ProviderStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "lastSuccessAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastsuccessat"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "product",
+          "status",
+          "startedAt",
+          "finishedAt",
+          "lastSuccessAt",
+          "stale"
+        ],
+        "title": "ProviderStatus",
+        "type": "object"
+      },
+      "ProviderStatusResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderStatus"
+            },
+            "title": "Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "title": "ProviderStatusResponse",
+        "type": "object"
+      },
+      "RegisteredDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "deviceId": {
+            "format": "uuid",
+            "title": "Deviceid",
+            "type": "string"
+          },
+          "installationToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Installationtoken"
+          },
+          "platform": {
+            "enum": [
+              "IOS",
+              "ANDROID"
+            ],
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deviceId",
+          "platform"
+        ],
+        "title": "RegisteredDevice",
         "type": "object"
       },
       "SourceMetadata": {
@@ -1241,15 +1505,217 @@
         "title": "WeatherLayerFrame",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "AdminBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "InstallationBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
-    "description": "Phase 0 interface. Only health is served by the scaffold.",
+    "description": "StormWatch v1 API. The initial runtime serves synthetic fixtures.",
     "title": "StormWatch",
     "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/providers/status": {
+      "get": {
+        "operationId": "getProviderStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "provider-status": {
+                    "value": {
+                      "providers": [
+                        {
+                          "finishedAt": "2026-11-28T12:00:00Z",
+                          "lastSuccessAt": "2026-11-28T12:00:00Z",
+                          "product": "synthetic Sofia weather",
+                          "provider": "fixture",
+                          "stale": false,
+                          "startedAt": "2026-11-28T11:59:00Z",
+                          "status": "SUCCEEDED"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderStatusResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/devices": {
+      "post": {
+        "operationId": "registerDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "device-registration": {
+                  "value": {
+                    "platform": "IOS",
+                    "pushToken": null
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "registered-device": {
+                    "value": {
+                      "deviceId": "273c014a-7c95-480a-b5ac-f1252112f39e",
+                      "installationToken": "sw_install_SYNTHETIC_EXAMPLE_NOT_A_CREDENTIAL_12345678",
+                      "platform": "IOS"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredDevice"
+                }
+              }
+            },
+            "description": "Existing installation updated"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "registered-device": {
+                    "value": {
+                      "deviceId": "273c014a-7c95-480a-b5ac-f1252112f39e",
+                      "installationToken": "sw_install_SYNTHETIC_EXAMPLE_NOT_A_CREDENTIAL_12345678",
+                      "platform": "IOS"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredDevice"
+                }
+              }
+            },
+            "description": "Installation created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Installation platform mismatch"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {},
+          {
+            "InstallationBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health",
@@ -1266,6 +1732,383 @@
             "description": "Success"
           }
         }
+      }
+    },
+    "/api/v1/locations/current": {
+      "delete": {
+        "operationId": "deleteCurrentLocation",
+        "responses": {
+          "204": {
+            "description": "Location removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "getCurrentLocation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "current-location": {
+                    "value": {
+                      "consentedAt": "2026-11-28T12:00:00Z",
+                      "latitude": 42.6977,
+                      "longitude": 23.3219,
+                      "radiusKm": 25,
+                      "updatedAt": "2026-11-28T12:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentLocation"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No monitored location"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateCurrentLocation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "location-update": {
+                  "value": {
+                    "consent": true,
+                    "latitude": 42.6977,
+                    "longitude": 23.3219,
+                    "radiusKm": 25
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/LocationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "current-location": {
+                    "value": {
+                      "consentedAt": "2026-11-28T12:00:00Z",
+                      "latitude": 42.6977,
+                      "longitude": 23.3219,
+                      "radiusKm": 25,
+                      "updatedAt": "2026-11-28T12:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentLocation"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/preferences": {
+      "get": {
+        "operationId": "getPreferences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "alert-preferences": {
+                    "value": {
+                      "enabled": true,
+                      "hazardTypes": [
+                        "FOG",
+                        "HEAVY_RAIN"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPreferences"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updatePreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "alert-preferences": {
+                  "value": {
+                    "enabled": true,
+                    "hazardTypes": [
+                      "FOG",
+                      "HEAVY_RAIN"
+                    ]
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AlertPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "alert-preferences": {
+                    "value": {
+                      "enabled": true,
+                      "hazardTypes": [
+                        "FOG",
+                        "HEAVY_RAIN"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPreferences"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ]
       }
     },
     "/api/v1/weather/current": {
@@ -1546,6 +2389,28 @@
                 "type": "string"
               },
               "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

@@ -6,6 +6,7 @@ from pydantic import (
     AfterValidator,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     model_validator,
@@ -17,7 +18,15 @@ def utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-Timestamp = Annotated[AwareDatetime, AfterValidator(utc)]
+def timestamp_input(value: object) -> object:
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and len(value) >= 20 and value[10] in "Tt":
+        return value
+    raise ValueError("Use an ISO-8601 timestamp with an explicit offset")
+
+
+Timestamp = Annotated[AwareDatetime, BeforeValidator(timestamp_input), AfterValidator(utc)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Position = tuple[Longitude, Latitude]
@@ -192,6 +201,7 @@ class ForecastResponse(Availability):
 
 class HazardResponse(Availability):
     hazards: list[WeatherHazard]
+    next_offset: int | None = Field(default=None, ge=0)
 
 
 class WarningResponse(Availability):

@@ -1,0 +1,13 @@
+{
+  "providers": [
+    {
+      "provider": "fixture",
+      "product": "synthetic Sofia weather",
+      "status": "SUCCEEDED",
+      "startedAt": "2026-11-28T11:59:00Z",
+      "finishedAt": "2026-11-28T12:00:00Z",
+      "lastSuccessAt": "2026-11-28T12:00:00Z",
+      "stale": false
+    }
+  ]
+}
