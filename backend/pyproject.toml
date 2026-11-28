@@ -1,0 +1,31 @@
+[project]
+name = "stormwatch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi==0.165.0", "pydantic==2.11.7", "uvicorn==0.34.3"]
+
+[dependency-groups]
+dev = [
+    "defusedxml==0.7.1",
+    "httpx==0.28.1",
+    "jsonschema==4.26.0",
+    "mypy==1.16.1",
+    "openapi-spec-validator==0.7.2",
+    "pip-audit==2.9.0",
+    "pytest==9.2.0",
+    "ruff==0.12.2",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]

@@ -1,0 +1,14 @@
+name: Contracts CI
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - run: uv sync --project backend --locked
+      - run: uv run --project backend python scripts/validate_contracts.py

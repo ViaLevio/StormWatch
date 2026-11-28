@@ -1,0 +1,14 @@
+{
+  "stale": true,
+  "partial": false,
+  "observation": {
+    "observedAt": "2026-11-28T08:00:00Z",
+    "temperatureC": 6,
+    "source": {
+      "provider": "fixture",
+      "product": "synthetic Sofia weather",
+      "retrievedAt": "2026-11-28T09:00:00Z",
+      "attribution": "StormWatch synthetic fixture"
+    }
+  }
+}

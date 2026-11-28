@@ -1,0 +1,85 @@
+{
+  "stale": false,
+  "partial": false,
+  "hazards": [
+    {
+      "id": "rain-1",
+      "type": "HEAVY_RAIN",
+      "status": "FORECAST",
+      "severity": "MODERATE",
+      "origin": "APP_GENERATED",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              23.1,
+              42.5
+            ],
+            [
+              23.6,
+              42.5
+            ],
+            [
+              23.6,
+              42.9
+            ],
+            [
+              23.1,
+              42.5
+            ]
+          ]
+        ]
+      },
+      "issuedAt": "2026-11-28T09:00:00Z",
+      "startsAt": "2026-11-28T12:00:00Z",
+      "endsAt": null,
+      "source": {
+        "provider": "fixture",
+        "product": "synthetic Sofia weather",
+        "retrievedAt": "2026-11-28T09:00:00Z",
+        "attribution": "StormWatch synthetic fixture"
+      }
+    },
+    {
+      "id": "fog-1",
+      "type": "FOG",
+      "status": "FORECAST",
+      "severity": "MODERATE",
+      "origin": "APP_GENERATED",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              23.1,
+              42.5
+            ],
+            [
+              23.6,
+              42.5
+            ],
+            [
+              23.6,
+              42.9
+            ],
+            [
+              23.1,
+              42.5
+            ]
+          ]
+        ]
+      },
+      "issuedAt": "2026-11-28T09:00:00Z",
+      "startsAt": "2026-11-28T12:00:00Z",
+      "endsAt": null,
+      "source": {
+        "provider": "fixture",
+        "product": "synthetic Sofia weather",
+        "retrievedAt": "2026-11-28T09:00:00Z",
+        "attribution": "StormWatch synthetic fixture"
+      },
+      "visibilityM": 300
+    }
+  ]
+}

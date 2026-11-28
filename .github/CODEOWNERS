@@ -1,0 +1,4 @@
+# Assign GitHub accounts once the repository remote and team handles are known.
+# /backend/ and /contracts/ — Backend/platform
+# /apps/ios/ — iOS
+# /backend/src/stormwatch/providers/ — Weather intelligence

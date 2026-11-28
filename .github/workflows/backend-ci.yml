@@ -1,0 +1,29 @@
+name: Backend CI
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - run: uv sync --project backend --locked
+      - run: uv run --project backend ruff check backend scripts
+      - run: uv run --project backend ruff format --check backend scripts
+      - run: uv run --project backend mypy backend/src
+      - run: uv run --project backend pytest backend/tests
+      - name: Build and smoke-test Compose
+        run: |
+          docker compose -f infrastructure/compose.yaml up -d --build --wait --wait-timeout 120
+          curl --fail --show-error http://127.0.0.1:8000/api/v1/health
+          docker compose -f infrastructure/compose.yaml exec -T postgres psql -U stormwatch -d stormwatch -Atc 'SELECT PostGIS_Version()'
+          test "$(docker compose -f infrastructure/compose.yaml exec -T redis redis-cli ping)" = PONG
+      - name: Show service logs
+        if: failure()
+        run: docker compose -f infrastructure/compose.yaml logs
+      - name: Stop services
+        if: always()
+        run: docker compose -f infrastructure/compose.yaml down

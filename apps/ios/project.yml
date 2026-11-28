@@ -1,0 +1,19 @@
+name: StormWatch
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  StormWatch:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.stormwatch.app
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  StormWatch:
+    build:
+      targets:
+        StormWatch: all

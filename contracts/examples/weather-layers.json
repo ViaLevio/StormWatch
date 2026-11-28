@@ -1,0 +1,102 @@
+{
+  "stale": false,
+  "partial": false,
+  "layers": [
+    {
+      "id": "satellite",
+      "type": "SATELLITE",
+      "title": "Satellite",
+      "frames": [
+        {
+          "id": "satellite-0",
+          "format": "RASTER",
+          "crs": "EPSG:3857",
+          "bbox": [
+            22,
+            41,
+            29,
+            45
+          ],
+          "tileUrlTemplate": "https://tiles.example.invalid/satellite/0/{z}/{x}/{y}.png",
+          "observedAt": "2026-11-28T08:30:00Z",
+          "source": {
+            "provider": "fixture",
+            "product": "synthetic Sofia weather",
+            "retrievedAt": "2026-11-28T09:00:00Z",
+            "attribution": "StormWatch synthetic fixture"
+          },
+          "stale": false
+        },
+        {
+          "id": "satellite-1",
+          "format": "RASTER",
+          "crs": "EPSG:3857",
+          "bbox": [
+            22,
+            41,
+            29,
+            45
+          ],
+          "tileUrlTemplate": "https://tiles.example.invalid/satellite/1/{z}/{x}/{y}.png",
+          "observedAt": "2026-11-28T08:45:00Z",
+          "source": {
+            "provider": "fixture",
+            "product": "synthetic Sofia weather",
+            "retrievedAt": "2026-11-28T09:00:00Z",
+            "attribution": "StormWatch synthetic fixture"
+          },
+          "stale": false
+        }
+      ],
+      "attribution": "StormWatch synthetic fixture"
+    },
+    {
+      "id": "radar",
+      "type": "RADAR",
+      "title": "Radar",
+      "frames": [
+        {
+          "id": "radar-0",
+          "format": "RASTER",
+          "crs": "EPSG:3857",
+          "bbox": [
+            22,
+            41,
+            29,
+            45
+          ],
+          "tileUrlTemplate": "https://tiles.example.invalid/radar/0/{z}/{x}/{y}.png",
+          "observedAt": "2026-11-28T08:30:00Z",
+          "source": {
+            "provider": "fixture",
+            "product": "synthetic Sofia weather",
+            "retrievedAt": "2026-11-28T09:00:00Z",
+            "attribution": "StormWatch synthetic fixture"
+          },
+          "stale": false
+        },
+        {
+          "id": "radar-1",
+          "format": "RASTER",
+          "crs": "EPSG:3857",
+          "bbox": [
+            22,
+            41,
+            29,
+            45
+          ],
+          "tileUrlTemplate": "https://tiles.example.invalid/radar/1/{z}/{x}/{y}.png",
+          "observedAt": "2026-11-28T08:45:00Z",
+          "source": {
+            "provider": "fixture",
+            "product": "synthetic Sofia weather",
+            "retrievedAt": "2026-11-28T09:00:00Z",
+            "attribution": "StormWatch synthetic fixture"
+          },
+          "stale": false
+        }
+      ],
+      "attribution": "StormWatch synthetic fixture"
+    }
+  ]
+}

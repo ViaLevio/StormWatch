@@ -1,0 +1,17 @@
+{
+  "stale": false,
+  "partial": false,
+  "forecasts": [
+    {
+      "validAt": "2026-11-28T12:00:00Z",
+      "visibilityM": 300,
+      "precipitationMmPerHour": 3,
+      "source": {
+        "provider": "fixture",
+        "product": "synthetic Sofia weather",
+        "retrievedAt": "2026-11-28T09:00:00Z",
+        "attribution": "StormWatch synthetic fixture"
+      }
+    }
+  ]
+}

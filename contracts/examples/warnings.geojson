@@ -1,0 +1,75 @@
+{
+  "stale": false,
+  "partial": false,
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              23.1,
+              42.5
+            ],
+            [
+              23.6,
+              42.5
+            ],
+            [
+              23.6,
+              42.9
+            ],
+            [
+              23.1,
+              42.5
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "id": "warning-1",
+        "type": "STRONG_WIND",
+        "status": "ACTIVE",
+        "severity": "HIGH",
+        "origin": "OFFICIAL",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                23.1,
+                42.5
+              ],
+              [
+                23.6,
+                42.5
+              ],
+              [
+                23.6,
+                42.9
+              ],
+              [
+                23.1,
+                42.5
+              ]
+            ]
+          ]
+        },
+        "issuedAt": "2026-11-28T09:00:00Z",
+        "startsAt": "2026-11-28T09:00:00Z",
+        "endsAt": null,
+        "source": {
+          "provider": "fixture",
+          "product": "synthetic Sofia weather",
+          "retrievedAt": "2026-11-28T09:00:00Z",
+          "attribution": "StormWatch synthetic fixture"
+        },
+        "issuer": "Synthetic authority",
+        "providerWarningId": "synthetic-01",
+        "authoritySeverity": "Severe"
+      }
+    }
+  ]
+}

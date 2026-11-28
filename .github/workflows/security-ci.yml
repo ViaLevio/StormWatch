@@ -1,0 +1,23 @@
+name: Security CI
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: uv sync --project backend --locked
+      - run: uv run --project backend pip-audit --skip-editable
+      - run: npm --prefix apps/admin audit
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" zricethezav/gitleaks:v8.24.3 dir /repo --redact
