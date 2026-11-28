@@ -72,6 +72,11 @@ struct HazardRow: View {
                 Text(hazard.origin == .official ? "Official warning" : "StormWatch hazard")
                     .font(.subheadline)
             }
+            if hazard.source.provider == "fixture" {
+                Text("Synthetic example")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }

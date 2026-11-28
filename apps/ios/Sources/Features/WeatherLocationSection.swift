@@ -50,6 +50,8 @@ struct WeatherLocationSection: View {
                          : "Demo weather is unavailable here. The fixtures cover Sofia, Bulgaria.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                if model.selection != .sofiaDemo {
                     Button("Try Sofia Demo", action: model.useSofiaDemo)
                 }
             }

@@ -17,6 +17,14 @@ final class StormWatchLaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Conditions"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["StormWatch synthetic fixture"].firstMatch.waitForExistence(timeout: 5))
 
+        let fixtureHazard = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@", "Heavy Rain", "Synthetic example")
+        ).firstMatch
+        for _ in 0..<4 where !fixtureHazard.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(fixtureHazard.exists, "Expected the heavy rain row to identify its synthetic data.")
+
         app.tabBars.buttons["Layers"].tap()
         XCTAssertTrue(app.navigationBars["Weather layers"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Sofia demo location"].waitForExistence(timeout: 5))
