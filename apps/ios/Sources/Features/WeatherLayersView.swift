@@ -11,7 +11,7 @@ struct WeatherLayersView: View {
         List {
             locationSection
 
-            WeatherLoadContent(state: catalog.state, fetch: load) { response in
+            WeatherLoadContent(loader: catalog, fetch: load) { response in
                 if response.stale || response.partial {
                     Section {
                         FeedStatus(stale: response.stale, partial: response.partial)

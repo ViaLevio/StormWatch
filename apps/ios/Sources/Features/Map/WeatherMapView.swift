@@ -6,12 +6,18 @@ struct WeatherMapView: View {
         let refresh: UUID?
     }
 
+    private struct SelectedReport: Identifiable {
+        let feature: MapWeatherFeature
+        let cached: CachedWeatherStatus?
+        var id: String { feature.id }
+    }
+
     let model: WeatherLocationModel
     let editLocation: () -> Void
     private let resolver: RasterFrameResolver
     @State private var weather: MapWeatherModel
     @State private var weatherSheet = false
-    @State private var featureDetails: MapWeatherFeature?
+    @State private var featureDetails: SelectedReport?
     @State private var frameID: String?
     @State private var imageryOpacity = 0.7
     @State private var tileError = false
@@ -64,9 +70,12 @@ struct WeatherMapView: View {
                 refresh: { refreshID = UUID() }, opacity: $imageryOpacity
             )
         }
-        .sheet(item: $featureDetails) { feature in
+        .sheet(item: $featureDetails) { report in
             NavigationStack {
-                MapWeatherFeatureDetails(feature: feature, temperatureScale: model.preferences.temperatureScale)
+                MapWeatherFeatureDetails(
+                    feature: report.feature, temperatureScale: model.preferences.temperatureScale,
+                    cached: report.cached
+                )
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { featureDetails = nil }
@@ -117,6 +126,13 @@ struct WeatherMapView: View {
         if hazards == .unavailable { result.append("StormWatch hazards unavailable") }
         if hazards == .incomplete { result.append("StormWatch hazards incomplete") }
         if case .failed = weather.catalog.state { result.append("Imagery catalog unavailable") }
+        if weather.catalog.cached != nil { result.append("Cached imagery catalog · May be out of date") }
+        if model.preferences.isLayerVisible(MapWeatherVisibility.warnings), weather.warnings.cached != nil {
+            result.append("Cached official warnings · May be out of date")
+        }
+        if model.preferences.isLayerVisible(MapWeatherVisibility.hazards), weather.hazards.cached != nil {
+            result.append("Cached StormWatch hazards · May be out of date")
+        }
         if catalog?.partial == true { result.append("Imagery catalog incomplete") }
         if let active = model.preferences.imageryLayerID, model.preferences.isLayerVisible(active),
            let catalog, !catalog.layers.contains(where: { $0.id == active && !$0.frames.isEmpty }) {
@@ -147,7 +163,12 @@ struct WeatherMapView: View {
                 selection: model.selection, deviceFix: model.deviceFix, radius: model.preferences.radius,
                 imagery: imagery, imageryOpacity: imageryOpacity, hazards: hazards?.geometries,
                 warnings: warnings?.geometries, onWeatherFeature: { id in
-                    featureDetails = features.first { $0.id == id }
+                    if let feature = features.first(where: { $0.id == id }) {
+                        featureDetails = SelectedReport(
+                            feature: feature,
+                            cached: feature.officialWarning == nil ? weather.hazards.cached : weather.warnings.cached
+                        )
+                    }
                 }, onTileError: { tileError = $0 }, onViewportChange: viewportChanged, onSelect: selectOnMap,
                 onStyleReady: { styleReady = true }
             )
@@ -158,7 +179,7 @@ struct WeatherMapView: View {
                     if let layer, let index, let availability {
                         MapWeatherFrameBar(
                             layer: layer, index: index, availability: availability,
-                            catalogStale: catalog?.stale == true, tileError: tileError, mapCenter: visibleViewport.center,
+                            catalogStale: catalog?.stale == true || weather.catalog.cached != nil, tileError: tileError, mapCenter: visibleViewport.center,
                             selectFrame: { frameID = layer.frames[$0].id }
                         )
                     }

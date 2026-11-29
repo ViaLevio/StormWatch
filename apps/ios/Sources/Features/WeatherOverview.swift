@@ -9,13 +9,14 @@ struct WeatherOverview: View {
     @State private var summary = WeatherLoader<SummaryResponse>()
     @State private var warnings = WeatherLoader<WarningResponse>()
     @State private var hazards = WeatherLoader<AppHazardFeed>()
+    @State private var refreshID: UUID?
 
     var body: some View {
         List {
             locationSection
             conditions
             if case .loaded(let response) = summary.state {
-                DashboardVisibilitySection(current: response.current, forecast: response.forecast)
+                DashboardVisibilitySection(current: response.current, forecast: response.forecast, cached: summary.cached != nil)
             }
             officialWarnings
             appHazards
@@ -23,13 +24,22 @@ struct WeatherOverview: View {
                 forecasts(response.forecast)
             }
         }
-        .task { await load() }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    refreshID = UUID()
+                } label: {
+                    Label("Refresh Weather", systemImage: "arrow.clockwise")
+                }
+            }
+        }
+        .task(id: refreshID) { await load() }
         .refreshable { await load() }
     }
 
     private var conditions: some View {
         Section("Conditions") {
-            WeatherLoadContent(state: summary.state, fetch: loadSummary) { response in
+            WeatherLoadContent(loader: summary, fetch: loadSummary) { response in
                 FeedStatus(stale: response.current.stale, partial: response.current.partial)
                 if let observation = response.current.observation {
                     timeRow("Observed", at: observation.observedAt)
@@ -47,7 +57,7 @@ struct WeatherOverview: View {
 
     private var officialWarnings: some View {
         Section("Official warnings") {
-            WeatherLoadContent(state: warnings.state, fetch: loadWarnings) { response in
+            WeatherLoadContent(loader: warnings, fetch: loadWarnings) { response in
                 let features = response.features.filter { $0.properties.hazard.status.isCurrentOrForecast }
                 FeedStatus(stale: response.stale, partial: response.partial)
                 if features.isEmpty {
@@ -58,6 +68,7 @@ struct WeatherOverview: View {
                     NavigationLink {
                         List {
                             if isDemo { DemoWeatherLabel() }
+                            if let cached = warnings.cached { CachedWeatherNotice(status: cached) }
                             HazardDetails(
                                 hazard: feature.properties.hazard, warning: feature.properties,
                                 temperatureScale: temperatureScale
@@ -78,6 +89,9 @@ struct WeatherOverview: View {
         if case .loaded(let feed) = hazards.state {
             let groups = DashboardAppHazards(feed.hazards)
             Section("Nearby StormWatch hazards") {
+                if let cached = hazards.cached {
+                    CachedWeatherNotice(status: cached, fetch: loadHazards)
+                }
                 FeedStatus(stale: feed.stale, partial: feed.partial)
                 if groups.active.isEmpty {
                     Text(feed.partial ? "Active hazard information is incomplete." : "No active StormWatch hazards reported.")
@@ -86,7 +100,7 @@ struct WeatherOverview: View {
                 hazardLinks(groups.active)
             }
             Section {
-                FeedStatus(stale: feed.stale, partial: feed.partial)
+                FeedStatus(stale: feed.stale || hazards.cached != nil, partial: feed.partial)
                 if groups.forecast.isEmpty {
                     Text(feed.partial ? "Future risk information is incomplete." : "No future StormWatch risks reported.")
                         .foregroundStyle(.secondary)
@@ -99,7 +113,7 @@ struct WeatherOverview: View {
             }
         } else {
             Section("Nearby StormWatch hazards") {
-                WeatherLoadContent(state: hazards.state, fetch: loadHazards) { _ in EmptyView() }
+                WeatherLoadContent(loader: hazards, fetch: loadHazards) { _ in EmptyView() }
             }
         }
     }
@@ -107,7 +121,10 @@ struct WeatherOverview: View {
     private func hazardLinks(_ reports: [WeatherHazard]) -> some View {
         ForEach(reports) { hazard in
             NavigationLink {
-                HazardDetailsView(client: client, report: hazard, isDemo: isDemo, temperatureScale: temperatureScale)
+                HazardDetailsView(
+                    client: client, report: hazard, isDemo: isDemo, temperatureScale: temperatureScale,
+                    cachedReport: hazards.cached
+                )
             } label: {
                 HazardRow(hazard: hazard)
             }
@@ -118,7 +135,7 @@ struct WeatherOverview: View {
     private func forecasts(_ response: ForecastResponse) -> some View {
         let entries = DashboardForecast(response).entries
         return Section("Short-term forecast") {
-            FeedStatus(stale: response.stale, partial: response.partial)
+            FeedStatus(stale: response.stale || summary.cached != nil, partial: response.partial)
             if entries.isEmpty {
                 Text("No forecasts available.").foregroundStyle(.secondary)
             }
@@ -162,6 +179,7 @@ struct WeatherOverview: View {
 private struct DashboardVisibilitySection: View {
     let current: CurrentResponse
     let forecast: ForecastResponse
+    let cached: Bool
 
     var body: some View {
         Section("Fog and visibility") {
@@ -173,7 +191,7 @@ private struct DashboardVisibilitySection: View {
                 } else {
                     Text("Observed visibility unavailable").foregroundStyle(.secondary)
                 }
-                FeedStatus(stale: current.stale, partial: current.partial)
+                FeedStatus(stale: current.stale || cached, partial: current.partial)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -185,7 +203,7 @@ private struct DashboardVisibilitySection: View {
                 } else {
                     Text("Forecast visibility unavailable").foregroundStyle(.secondary)
                 }
-                FeedStatus(stale: forecast.stale, partial: forecast.partial)
+                FeedStatus(stale: forecast.stale || cached, partial: forecast.partial)
             }
         }
     }
@@ -284,12 +302,12 @@ struct FeedStatus: View {
 }
 
 struct WeatherLoadContent<Value: Sendable, Content: View>: View {
-    let state: WeatherLoader<Value>.State
+    let loader: WeatherLoader<Value>
     let fetch: () async -> Void
     @ViewBuilder let content: (Value) -> Content
 
     var body: some View {
-        switch state {
+        switch loader.state {
         case .idle, .loading:
             WeatherLoadingRows()
         case .failed(let message):
@@ -299,8 +317,29 @@ struct WeatherLoadContent<Value: Sendable, Content: View>: View {
                     .buttonStyle(.borderless)
             }
         case .loaded(let value):
+            if let cached = loader.cached {
+                CachedWeatherNotice(status: cached, fetch: fetch)
+            }
             content(value)
         }
+    }
+}
+
+struct CachedWeatherNotice: View {
+    let status: CachedWeatherStatus
+    var fetch: (() async -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Cached weather · May be out of date", systemImage: "clock.badge.exclamationmark")
+                .accessibilityIdentifier("cached-weather")
+            LabeledContent("Fetched") { Text(status.fetchedAt, format: .dateTime.month().day().hour().minute()) }
+            Text(status.message)
+            if let fetch {
+                Button("Retry") { Task { await fetch() } }.buttonStyle(.borderless)
+            }
+        }
+        .foregroundStyle(.secondary)
     }
 }
 

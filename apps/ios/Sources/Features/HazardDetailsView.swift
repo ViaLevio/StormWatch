@@ -5,14 +5,18 @@ struct HazardDetailsView: View {
     let report: WeatherHazard
     let isDemo: Bool
     let temperatureScale: TemperatureScale
+    var cachedReport: CachedWeatherStatus?
     @State private var hazard = WeatherLoader<WeatherHazard>()
 
     var body: some View {
         List {
             if isDemo { DemoWeatherLabel() }
-            if case .loaded(let detail) = hazard.state {
+            if hazard.accessDenied {
+                WeatherLoadContent(loader: hazard, fetch: load) { _ in EmptyView() }
+            } else if case .loaded(let detail) = hazard.state {
                 HazardDetails(hazard: detail, temperatureScale: temperatureScale)
             } else {
+                if let cachedReport { CachedWeatherNotice(status: cachedReport) }
                 HazardDetails(hazard: report, temperatureScale: temperatureScale)
                 if case .failed = hazard.state {
                     Text("Showing the report from the dashboard.").foregroundStyle(.secondary)

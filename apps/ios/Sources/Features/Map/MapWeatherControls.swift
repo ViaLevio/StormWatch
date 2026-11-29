@@ -99,11 +99,11 @@ struct MapWeatherOptions: View {
                     imagery
                     featureSection(
                         title: "Official warnings", visibilityID: MapWeatherVisibility.warnings,
-                        color: WeatherOverlayRenderer.warningColor, state: weather.warnings.state
+                        color: WeatherOverlayRenderer.warningColor, loader: weather.warnings
                     )
                     featureSection(
                         title: "StormWatch hazards", visibilityID: MapWeatherVisibility.hazards,
-                        color: WeatherOverlayRenderer.hazardColor, state: weather.hazards.state
+                        color: WeatherOverlayRenderer.hazardColor, loader: weather.hazards
                     )
                 } else {
                     Text("Choose a location to load weather layers.")
@@ -128,6 +128,7 @@ struct MapWeatherOptions: View {
 
     private var imagery: some View {
         Section("Imagery") {
+            if let cached = weather.catalog.cached { CachedWeatherNotice(status: cached) }
             switch weather.catalog.state {
             case .idle, .loading:
                 ProgressView("Loading layer catalog")
@@ -182,7 +183,7 @@ struct MapWeatherOptions: View {
     }
 
     private func featureSection(
-        title: LocalizedStringKey, visibilityID: String, color: UIColor, state: WeatherLoader<MapWeatherFeed>.State
+        title: LocalizedStringKey, visibilityID: String, color: UIColor, loader: WeatherLoader<MapWeatherFeed>
     ) -> some View {
         Section {
             let visible = preferences.isLayerVisible(visibilityID)
@@ -197,7 +198,8 @@ struct MapWeatherOptions: View {
                         .foregroundStyle(visible ? Color(uiColor: color) : .secondary)
                 }
             }
-            switch state {
+            if let cached = loader.cached { CachedWeatherNotice(status: cached) }
+            switch loader.state {
             case .idle, .loading: ProgressView("Loading weather")
             case .failed(let message):
                 Label(message, systemImage: "exclamationmark.circle")
@@ -210,7 +212,10 @@ struct MapWeatherOptions: View {
                 if visible {
                     ForEach(feed.features) { feature in
                         NavigationLink {
-                            MapWeatherFeatureDetails(feature: feature, temperatureScale: preferences.temperatureScale)
+                            MapWeatherFeatureDetails(
+                                feature: feature, temperatureScale: preferences.temperatureScale,
+                                cached: loader.cached
+                            )
                         } label: {
                             HazardRow(hazard: feature.hazard, issuer: feature.officialWarning?.issuer)
                         }
@@ -273,9 +278,11 @@ struct MapWeatherLegend: View {
 struct MapWeatherFeatureDetails: View {
     let feature: MapWeatherFeature
     let temperatureScale: TemperatureScale
+    let cached: CachedWeatherStatus?
 
     var body: some View {
         List {
+            if let cached { CachedWeatherNotice(status: cached) }
             HazardDetails(
                 hazard: feature.hazard, warning: feature.officialWarning, temperatureScale: temperatureScale
             )

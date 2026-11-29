@@ -75,3 +75,11 @@ schemes:
         StormWatch: all
     test:
       targets: [StormWatchTests, StormWatchUITests]
+  StormWatch-Staging:
+    build:
+      targets:
+        StormWatch: all
+    run:
+      environmentVariables:
+        STORMWATCH_MODE: staging
+        STORMWATCH_API_URL: http://127.0.0.1:8000
