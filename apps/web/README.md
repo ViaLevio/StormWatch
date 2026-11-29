@@ -7,11 +7,12 @@ or HTTPS and browser permission.
 
 ## Test forecasts for your location
 
-Start the local backend with the opt-in Open-Meteo forecast mode, then use API
-mode in the web client:
+Start the local backend with live forecasts and hazard overlays, then start
+the web client in API mode.
 
 ```sh
-STORMWATCH_LIVE_FORECASTS=1 docker compose -f infrastructure/compose.yaml up -d --build --wait backend
+STORMWATCH_LIVE_FORECASTS=1 STORMWATCH_LIVE_HAZARD_MAP=1 \
+  docker compose -f infrastructure/compose.yaml up -d --build --wait backend
 npm --prefix apps/web ci
 VITE_STORMWATCH_MODE=api npm --prefix apps/web run dev
 ```
@@ -19,8 +20,10 @@ VITE_STORMWATCH_MODE=api npm --prefix apps/web run dev
 The development proxy uses `STORMWATCH_API_TARGET` when set and defaults to
 `http://127.0.0.1:8000`. Production API mode expects a same-origin reverse proxy
 for `/api/v1`. In local live-forecast mode, selected coordinates are sent
-through the backend to Open-Meteo. Current observations, hazards, official
-warnings, and weather imagery are unavailable in this mode.
+through the backend to Open-Meteo. The hazard map draws forecast risk areas
+and official MeteoAlarm warnings where the feeds report hazards within the
+selected radius. Use **Map legend** to select sources, hazard types, and
+severity levels.
 
 ## Satellite observations
 
@@ -90,3 +93,16 @@ npm --prefix apps/web run build
 
 Both basemaps require an internet connection for tiles. The OpenFreeMap renderer
 also requires WebGL. [OpenFreeMap usage and attribution](https://openfreemap.org/quick_start/)
+
+## Weather monitoring
+
+In API mode, open **Weather monitoring** and turn on **Monitor weather**.
+If you allow browser location, your current area is monitored by default.
+To add a fixed area, select a point on the map or search for a place in the
+location editor, set the radius, and choose **Monitor selected map location**.
+You can monitor up to three areas total.
+
+StormWatch checks each area every five minutes while the page is open.
+The panel shows forecast risks and official warnings separately. You can
+enable browser notifications where supported. Fixed areas are saved in this
+browser.

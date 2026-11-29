@@ -13,6 +13,7 @@ import { LocationEditor } from "./LocationEditor";
 import { SatelliteObservations } from "./SatelliteObservations";
 import { TripPlanner } from "./TripPlanner";
 import { planTrip, tripBounds, tripFeatures, type TripResult } from "./trip";
+import { WeatherMonitoring } from "./WeatherMonitoring";
 import { WeatherMap } from "./WeatherMap";
 import {
   coversDemo, displayEventTime, displayTime, getDeviceLocation, hazardDisplayType, hazardLevels, hazardTitle, hazardTypes, mapFeatures, SOFIA,
@@ -25,6 +26,7 @@ const weatherSections = [
   ["trip", "Trip planner"],
   ["forecast", "Forecast"],
   ["warnings", "Hazards & warnings"],
+  ["monitoring", "Weather monitoring"],
   ["imagery", "Radar & satellite"],
   ["observations", "Satellite observations"],
   ["flood", "Flood observations"],
@@ -48,6 +50,7 @@ function Dashboard() {
   const routeBounds = useMemo(() => tripOpen && tripResult ? tripBounds(tripResult.routes) : undefined, [tripOpen, tripResult]);
   const [editingLocation, setEditingLocation] = useState(false);
   const [location, setLocation] = useState<Location | null>(null);
+  const [deviceLocation, setDeviceLocation] = useState<Location>();
   const imagery = useImagery(location);
   const today = new Date().toISOString().slice(0, 10);
   const [floodDay, setFloodDay] = useState(today);
@@ -70,6 +73,7 @@ function Dashboard() {
   const [resultRadius, setResultRadius] = useState(25);
   const [showHazards, setShowHazards] = useState(true);
   const [showWarnings, setShowWarnings] = useState(true);
+  const [severities, setSeverities] = useState(() => new Set(Object.keys(hazardLevels)));
   const [types, setTypes] = useState(() => new Set(Object.keys(hazardTypes)));
   const [selected, setSelected] = useState<{ id: string; onMap: boolean }>();
   const [failed, setFailed] = useState(false);
@@ -142,7 +146,10 @@ function Dashboard() {
     setLocationMessage("");
     getDeviceLocation(navigator.geolocation).then(
       (next) => {
-        if (request === locationRequest.current) chooseLocation(next);
+        if (request === locationRequest.current) {
+          setDeviceLocation(next);
+          chooseLocation(next);
+        }
       },
       () => {
         if (request !== locationRequest.current) return;
@@ -193,8 +200,8 @@ function Dashboard() {
   const radiusMismatch = apiMode && (radius !== resultRadius || radius !== appliedRadius);
   const radiusPending = radiusMismatch && !failed;
   const features = useMemo(() => mapFeatures(
-    radiusMismatch ? [] : events, showHazards, showWarnings, types,
-  ), [radiusMismatch, events, showHazards, showWarnings, types]);
+    radiusMismatch ? [] : events, showHazards, showWarnings, types, severities,
+  ), [radiusMismatch, events, showHazards, showWarnings, types, severities]);
   const visibleIds = new Set(features.features.map((feature) => feature.properties?.id));
   const visibleEvents = events.filter((event) => visibleIds.has(event.id));
   const active = visibleEvents.find((event) => event.id === selected?.id);
@@ -246,7 +253,12 @@ function Dashboard() {
           {pickingLocation && <p role="status" className="location-notice">Click anywhere on the map to select a location.</p>}
           {locationMessage && <p role="status" className="location-notice">{locationMessage}</p>}
         </div>
-        <HazardLegend range={apiMode ? { km: radius, onChange: setRadius } : undefined} types={types} onType={(type) => setTypes((previous) => {
+        <HazardLegend severities={severities} onSeverity={(severity) => setSeverities((previous) => {
+          const next = new Set(previous);
+          if (next.has(severity)) next.delete(severity);
+          else next.add(severity);
+          return next;
+        })} range={apiMode ? { km: radius, onChange: setRadius } : undefined} types={types} onType={(type) => setTypes((previous) => {
           const next = new Set(previous);
           if (next.has(type)) next.delete(type);
           else next.add(type);
@@ -259,7 +271,7 @@ function Dashboard() {
 
       <aside className="weather-sidebar" aria-label="Weather details">
         <div className="weather-section-picker" role="group" aria-label="Weather sections">
-          {weatherSections.filter(([id]) => apiMode || (id !== "observations" && id !== "flood")).map(([id, label]) => (
+          {weatherSections.filter(([id]) => apiMode || (id !== "observations" && id !== "flood" && id !== "monitoring")).map(([id, label]) => (
             <button key={id} type="button" aria-controls={`weather-section-${id}`}
               aria-expanded={openSection === id}
               onClick={() => {
@@ -268,6 +280,8 @@ function Dashboard() {
               }}>{label}</button>
           ))}
         </div>
+        {apiMode && <WeatherMonitoring visible={openSection === "monitoring"}
+          selected={location} radius={radius} device={deviceLocation} />}
         <div className="weather-section-content" key={openSection}>
         <div id="weather-section-trip" hidden={!tripOpen}>
           {tripOpen && <TripPlanner origin={tripOrigin} destination={tripDestination}

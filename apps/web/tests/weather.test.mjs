@@ -132,3 +132,16 @@ test("heat and cold can be filtered independently", () => {
     ["cold"],
   );
 });
+
+test("selecting orange shows only high severity regions from either source", () => {
+  const hazards = ["MODERATE", "HIGH", "CRITICAL"].flatMap((severity) =>
+    ["OFFICIAL", "APP_GENERATED"].map((origin) => ({
+      id: `${severity}-${origin}`, type: "HEAVY_RAIN", origin, severity,
+      geometry: { type: "Point", coordinates: [23, 42] },
+    })),
+  );
+  assert.deepEqual(
+    mapFeatures(hazards, true, true, undefined, new Set(["HIGH"])).features.map(({ properties }) => properties.id),
+    ["HIGH-OFFICIAL", "HIGH-APP_GENERATED"],
+  );
+});

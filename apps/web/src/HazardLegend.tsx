@@ -25,7 +25,11 @@ export function HazardIcon({ type, size = 16 }: { type: string; size?: number })
   return <Icon size={size} aria-hidden="true" />;
 }
 
+const severityColors = { MODERATE: "Yellow", HIGH: "Orange", CRITICAL: "Red" };
+
 interface Props {
+  severities: ReadonlySet<string>;
+  onSeverity: (severity: string) => void;
   types: ReadonlySet<string>;
   range?: { km: number; onChange: (km: number) => void };
   onType: (type: string) => void;
@@ -35,7 +39,7 @@ interface Props {
   onWarnings: (show: boolean) => void;
 }
 
-export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, onWarnings, range }: Props) {
+export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, onWarnings, range, severities, onSeverity }: Props) {
   return <details className="layers">
     <summary><Layers3 size={16} aria-hidden="true" /> Map legend</summary>
     {range && <label className="hazard-radius">
@@ -53,6 +57,14 @@ export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, on
         <input type="checkbox" checked={showRisk} onChange={(event) => onRisk(event.target.checked)} />
       </label>
     </fieldset>
+    <fieldset className="severity-filter">
+      <legend>Severity</legend>
+      {Object.entries(severityColors).map(([level, color]) => <label key={level}>
+        <i aria-hidden="true" style={{ background: hazardLevels[level as keyof typeof hazardLevels] }} />
+        {color} · {hazardTitle(level)}
+        <input type="checkbox" checked={severities.has(level)} onChange={() => onSeverity(level)} />
+      </label>)}
+    </fieldset>
     <fieldset className="hazard-types">
       <legend>Hazard types</legend>
       {Object.entries(hazardTypes).map(([type, label]) => <label key={type}>
@@ -60,10 +72,6 @@ export function HazardLegend({ types, onType, showRisk, onRisk, showWarnings, on
         <input type="checkbox" checked={types.has(type)} onChange={() => onType(type)} />
       </label>)}
     </fieldset>
-    <div className="severity-key" aria-label="Severity colors">
-      {Object.entries(hazardLevels).map(([level, color]) => <span key={level}>
-        <i aria-hidden="true" style={{ background: color }} /> {hazardTitle(level)}
-      </span>)}
-    </div>
+
   </details>;
 }

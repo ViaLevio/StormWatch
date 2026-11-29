@@ -58,9 +58,7 @@ button, p, h1, h2, h3 { margin: 0; }
 .hazard-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
 .source-swatch { width: 16px; flex: 0 0 16px; border-bottom: 2px solid #b4c9e1; }
 .source-swatch.forecast { border-bottom-style: dashed; }
-.severity-key { display: flex; flex-wrap: wrap; gap: 5px 12px; border-top: 1px solid #33475f; padding: 8px 0; font-size: .8rem; }
-.severity-key span { display: flex; align-items: center; gap: 5px; }
-.severity-key i { width: 10px; height: 10px; border-radius: 3px; }
+.severity-filter i { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 3px; }
 .map-event { position: absolute; right: 18px; bottom: 29px; width: min(310px, calc(100% - 36px)); max-height: 57%; overflow: auto; border-radius: 10px; z-index: 3; }
 .map-event .event-details { background: transparent; margin-top: 0; }
 .weather-sidebar { border: 1px solid var(--border); border-radius: 17px; overflow: hidden; background: var(--panel); }
@@ -183,3 +181,9 @@ button, p, h1, h2, h3 { margin: 0; }
 .location-results small { display: block; color: var(--muted); }
 .location-editor > button { margin-top: 10px; }
 .location-editor a { color: var(--mint); }
+
+.monitoring:not([hidden]) { display: grid; gap: 12px; }
+.monitoring .text-button { justify-self: start; }
+.monitoring-areas { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.monitoring-areas li { border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.monitoring-areas small { display: block; color: var(--muted); margin-top: 3px; }

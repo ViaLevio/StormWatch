@@ -135,6 +135,7 @@ export function hazardDisplayType(hazard: Hazard): keyof typeof hazardTypes {
 
 export function mapFeatures(
   hazards: Hazard[], showHazards: boolean, showWarnings: boolean, types?: ReadonlySet<string>,
+  severities?: ReadonlySet<string>,
 ): FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -142,6 +143,7 @@ export function mapFeatures(
       .filter((hazard) => hazard.status !== "EXPIRED" && hazard.status !== "CANCELLED")
       .filter((hazard) => hazard.origin === "OFFICIAL" ? showWarnings : showHazards)
       .filter((hazard) => !types || types.has(hazardDisplayType(hazard)))
+      .filter((hazard) => !severities || severities.has(hazard.severity))
       .map((hazard) => ({
         type: "Feature",
         geometry: hazard.geometry,
@@ -174,20 +176,37 @@ export async function getApiWeather(
   location: Location, radius: number, signal: AbortSignal, request: typeof fetch = fetch,
 ) {
   const query = weatherQueries(location, radius);
-  const [summary, warnings, hazards] = await Promise.allSettled([
+  const [summary, risk] = await Promise.allSettled([
     readJson<Summary>(request, `/api/v1/weather/summary?${query}`, signal),
-    readJson<Warnings>(request, `/api/v1/weather/warnings?${query}`, signal),
-    readHazards(request, query, signal),
+    loadRisk(query, signal, request),
   ]);
-  if (summary.status === "rejected" && warnings.status === "rejected" && hazards.status === "rejected") {
+  const { warnings, hazards } = risk.status === "fulfilled" ? risk.value : {};
+  if (summary.status === "rejected" && !warnings && !hazards) {
     throw new Error("Weather data is unavailable");
   }
   return {
     summary: summary.status === "fulfilled" ? summary.value : { ...emptySummary, partial: true },
-    warnings: warnings.status === "fulfilled" ? warnings.value : { ...emptyWarnings, partial: true },
-    hazards: hazards.status === "fulfilled"
-      ? hazards.value
-      : { ...(summary.status === "fulfilled" ? summary.value.hazards : emptySummary.hazards), partial: true },
+    warnings: warnings ?? { ...emptyWarnings, partial: true },
+    hazards: hazards ?? { ...(summary.status === "fulfilled" ? summary.value.hazards : emptySummary.hazards), partial: true },
+  };
+}
+
+export async function readApiRisk(location: Location, radius: number, signal: AbortSignal) {
+  const { warnings, hazards } = await loadRisk(weatherQueries(location, radius), signal, fetch);
+  return {
+    warnings: warnings ?? { ...emptyWarnings, partial: true },
+    hazards: hazards ?? { hazards: [], partial: true },
+  };
+}
+
+async function loadRisk(query: URLSearchParams, signal: AbortSignal, request: typeof fetch) {
+  const [warnings, hazards] = await Promise.allSettled([
+    readJson<Warnings>(request, `/api/v1/weather/warnings?${query}`, signal),
+    readHazards(request, query, signal),
+  ]);
+  return {
+    warnings: warnings.status === "fulfilled" ? warnings.value : undefined,
+    hazards: hazards.status === "fulfilled" ? hazards.value : undefined,
   };
 }
 
