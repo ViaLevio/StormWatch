@@ -10,7 +10,13 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import Field, ValidationError
 
-from stormwatch.domain.models import ContractModel, Position, Timestamp
+from stormwatch.domain.models import (
+    ContractModel,
+    CrashHistory,
+    CrashHotspot,
+    Position,
+    Timestamp,
+)
 from stormwatch.geo.distance import distance_km
 from stormwatch.geo.intersections import Geometry, contains, polygons
 from stormwatch.providers.base import ProviderUnavailable
@@ -44,11 +50,14 @@ class RouteResult(Candidate):
     weather: Literal["severe", "no-severe-found", "unknown"]
     warning: str | None = None
     encounter_at: Timestamp | None = None
+    # None means crash history is unavailable. An empty list means none were found.
+    crash_hotspots: list[CrashHotspot] | None = None
 
 
 class TripResult(ContractModel):
     routes: list[RouteResult]
     suggested_index: int | None = None
+    crash_history: CrashHistory | None = None
 
 
 def samples(path: list[Position]) -> list[tuple[Position, float]]:

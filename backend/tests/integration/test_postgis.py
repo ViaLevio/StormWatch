@@ -3,9 +3,10 @@ import hashlib
 import json
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -15,18 +16,22 @@ from jsonschema import Draft202012Validator, FormatChecker
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
-from sqlalchemy import Engine, create_engine, func, inspect, select
+from sqlalchemy import Engine, create_engine, delete, func, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from stormwatch.config.settings import Settings
 from stormwatch.domain import models as domain
+from stormwatch.domain.crashes import CrashRecord
+from stormwatch.ingestion import crash_history
+from stormwatch.ingestion.crash_history import SnapshotRejected, store_snapshot
 from stormwatch.main import create_app
 from stormwatch.persistence import models as records
 from stormwatch.persistence.database import make_engine
 from stormwatch.persistence.repositories import (
     AlertPreferenceRepository,
+    CrashRepository,
     DeviceRepository,
     HazardRepository,
     IngestionRunRepository,
@@ -35,6 +40,9 @@ from stormwatch.persistence.repositories import (
     OfficialWarningRepository,
     WeatherProductRepository,
 )
+from stormwatch.providers.base import ProviderUnavailable
+from stormwatch.providers.mvr_crashes import CrashDownload, ParseResult, parse_crashes
+from stormwatch.providers.valhalla import Line, RouteResult, TripResult
 from stormwatch.runtime.ingestion import (
     Feed,
     IngestionRunner,
@@ -44,6 +52,7 @@ from stormwatch.runtime.ingestion import (
     RunOutcome,
 )
 from stormwatch.runtime.telemetry import RuntimeTelemetry
+from stormwatch.services.crash_history import CrashHistoryService
 
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / "contracts" / "examples"
@@ -459,3 +468,249 @@ def test_scheduled_run_does_not_use_reporter_pool_for_held_locks(database: Engin
         assert result.outcome is RunOutcome.SUCCEEDED
     finally:
         constrained.dispose()
+
+
+CRASH_FIXTURE = ROOT / "backend" / "tests" / "fixtures" / "providers" / "mvr-road-crashes.csv"
+SNAPSHOT_AT = datetime(2026, 11, 29, 12, tzinfo=UTC)
+# A junction in Sofia where the fixture holds four real accidents within 170 m of each other.
+JUNCTION = (23.3335, 42.7053)
+
+
+def fixture_crashes() -> ParseResult:
+    return parse_crashes(CRASH_FIXTURE.read_bytes(), now=SNAPSHOT_AT)
+
+
+def synthetic_crashes(
+    count: int, *, at: tuple[float, float] = JUNCTION, fatalities: int = 0, first: int = 0
+) -> list[CrashRecord]:
+    return [
+        CrashRecord(
+            id=f"synthetic-{first + index}",
+            occurred_at=SNAPSHOT_AT - timedelta(days=10 + index),
+            longitude=at[0] + index * 1e-5,
+            latitude=at[1] + index * 1e-5,
+            fatalities=fatalities if index == 0 else 0,
+            injuries=1,
+            participants=2,
+            crash_type="synthetic",
+            road_class=None,
+            region="СОФИЯ",
+            municipality="СТОЛИЧНА",
+            is_major=False,
+        )
+        for index in range(count)
+    ]
+
+
+def west_east(latitude: float, west: float, east: float, vertices: int) -> list[domain.Position]:
+    step = (east - west) / (vertices - 1)
+    return [(west + step * index, latitude) for index in range(vertices)]
+
+
+def test_crash_table_is_indexed_for_spatial_and_time_queries(database: Engine) -> None:
+    indexes = {index["name"]: index for index in inspect(database).get_indexes("road_crashes")}
+    assert indexes["ix_road_crashes_position"]["dialect_options"]["postgresql_using"] == "gist"
+    assert {"ix_road_crashes_occurred_at", "ix_road_crashes_ingestion_run_id"} <= set(indexes)
+
+
+def test_crash_snapshots_replace_update_and_prune(session: Session) -> None:
+    store = CrashRepository(session)
+    parsed = fixture_crashes()
+    assert store_snapshot(session, uuid4(), parsed, SNAPSHOT_AT) == 0
+    assert store.count() == 7 and store.latest_retrieval() == SNAPSHOT_AT
+
+    corrected = [replace(parsed.records[0], fatalities=3), *parsed.records[1:3]]
+    later = SNAPSHOT_AT + timedelta(days=1)
+    removed = store_snapshot(session, uuid4(), ParseResult(corrected), later)
+    assert removed == 4
+    assert store.count() == 3 and store.latest_retrieval() == later
+    fatalities = session.scalar(
+        select(records.RoadCrash.fatalities).where(records.RoadCrash.id == corrected[0].id)
+    )
+    assert fatalities == 3
+
+
+def test_corridor_search_honours_distance_time_and_route_shape(session: Session) -> None:
+    store = CrashRepository(session)
+    store_snapshot(session, uuid4(), fixture_crashes(), SNAPSHOT_AT)
+    since = datetime(2024, 1, 1, tzinfo=UTC)
+    route = west_east(42.7054, 23.32, 23.35, 2)
+
+    assert len(store.near_line(route, within_meters=250, since=since)) == 4
+    # The fourth accident is about 170 m south of the route.
+    assert len(store.near_line(route, within_meters=100, since=since)) == 3
+    assert store.near_line(route, within_meters=250, since=SNAPSHOT_AT) == []
+    recent = store.near_line(route, within_meters=250, since=datetime(2025, 8, 1, tzinfo=UTC))
+    assert [item.occurred_at.date().isoformat() for item in recent] == ["2025-08-26", "2025-08-16"]
+    assert store.near_line(west_east(43.0, 23.32, 23.35, 2), within_meters=250, since=since) == []
+    plovdiv = store.near_line([(24.9, 42.2141), (25.1, 42.2141)], within_meters=250, since=since)
+    assert [(item.fatalities, item.injuries) for item in plovdiv] == [(2, 1)]
+
+
+def test_corridor_search_does_not_depend_on_how_the_route_is_chunked(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = CrashRepository(session)
+    store_snapshot(session, uuid4(), fixture_crashes(), SNAPSHOT_AT)
+    since = datetime(2024, 1, 1, tzinfo=UTC)
+    # Vertices 31 and 32 sit 41 m either side of the accidents, which are farther than the 20 m
+    # search radius from both. Only the segment between the two chunks can find them, so a gap
+    # between chunks would lose them.
+    step = 0.001
+    route = west_east(42.7054, JUNCTION[0] - 31.5 * step, JUNCTION[0] + 68.5 * step, 101)
+    expected = None
+    for vertices in (2, 3, 7, 32, 101, 20_000):
+        monkeypatch.setattr(CrashRepository, "CHUNK_VERTICES", vertices)
+        found = store.near_line(route, within_meters=20, since=since)
+        assert len(found) == 3
+        expected = expected or found
+        assert found == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "meters", "limit"),
+    [
+        ([(23.3, 42.7)], 250, 10),
+        ([(23.3, 42.7)] * 20_001, 250, 10),
+        ([(23.3, 42.7), (23.4, 42.7)], 0, 10),
+        ([(23.3, 42.7), (23.4, 42.7)], 5_001, 10),
+        ([(23.3, 42.7), (23.4, 42.7)], 250, 0),
+        ([(23.3, 42.7), (230.0, 42.7)], 250, 10),
+    ],
+)
+def test_corridor_search_rejects_unsafe_input(session: Session, line, meters, limit) -> None:
+    with pytest.raises(ValueError):
+        CrashRepository(session).near_line(
+            line, within_meters=meters, since=SNAPSHOT_AT, limit=limit
+        )
+
+
+def test_a_truncated_snapshot_cannot_replace_a_healthy_one(session: Session) -> None:
+    store = CrashRepository(session)
+    store_snapshot(session, uuid4(), ParseResult(synthetic_crashes(1_200)), SNAPSHOT_AT)
+    with pytest.raises(SnapshotRejected):
+        store_snapshot(session, uuid4(), ParseResult(synthetic_crashes(100)), SNAPSHOT_AT)
+    assert store.count() == 1_200
+    assert store_snapshot(session, uuid4(), ParseResult(synthetic_crashes(700)), SNAPSHOT_AT) == 500
+    assert store.count() == 700
+
+
+def test_crash_ingestion_run_is_recorded_idempotent_and_survives_failure(
+    database: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = CRASH_FIXTURE.read_bytes()
+    outcome: list[Exception | CrashDownload] = [CrashDownload(content, "resource", SNAPSHOT_AT)]
+
+    async def download() -> CrashDownload:
+        result = outcome[0]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(crash_history, "download_snapshot", download)
+    runner = IngestionRunner(PostgresIngestionLock(database), PostgresRunReporter(database))
+
+    def run() -> RunOutcome:
+        return runner.run_once(
+            crash_history.FEED, NOW, lambda context: crash_history.execute(database, context)
+        ).outcome
+
+    try:
+        assert run() is RunOutcome.SUCCEEDED
+        assert run() is RunOutcome.SUCCEEDED
+        with Session(database) as session:
+            assert CrashRepository(session).count() == 7
+        outcome[0] = ProviderUnavailable("portal down")
+        assert run() is RunOutcome.FAILED
+        with Session(database) as session:
+            assert CrashRepository(session).count() == 7
+            statuses = [
+                row.status
+                for row in session.scalars(
+                    select(records.ProviderIngestionRun)
+                    .where(records.ProviderIngestionRun.provider == crash_history.FEED.provider)
+                    .order_by(records.ProviderIngestionRun.started_at)
+                )
+            ]
+        assert statuses == ["SUCCEEDED", "SUCCEEDED", "FAILED"]
+    finally:
+        with Session(database) as session, session.begin():
+            session.execute(delete(records.RoadCrash))
+            session.execute(
+                delete(records.ProviderIngestionRun).where(
+                    records.ProviderIngestionRun.provider == crash_history.FEED.provider
+                )
+            )
+
+
+def trip(*lines: list[domain.Position]) -> TripResult:
+    return TripResult(
+        routes=[
+            RouteResult(
+                distance=10_000,
+                duration=600,
+                geometry=Line(type="LineString", coordinates=line),
+                arrival_at=SNAPSHOT_AT,
+                weather="unknown",
+            )
+            for line in lines
+        ]
+    )
+
+
+def test_trip_enrichment_reports_hotspots_and_otherwise_stays_unknown(database: Engine) -> None:
+    near = west_east(JUNCTION[1], JUNCTION[0] - 0.02, JUNCTION[0] + 0.02, 40)
+    away = west_east(43.0, 23.0, 23.1, 5)
+    plain = trip(near, away)
+    now = SNAPSHOT_AT + timedelta(hours=1)
+    old = [
+        replace(item, occurred_at=SNAPSHOT_AT - timedelta(days=900))
+        for item in synthetic_crashes(5, first=100)
+    ]
+    service = CrashHistoryService(database, clock=lambda: now)
+
+    async def enrich(clock_service: CrashHistoryService = service) -> TripResult:
+        return await clock_service.enrich(plain)
+
+    try:
+        assert asyncio.run(enrich()) == plain
+
+        with Session(database) as session, session.begin():
+            store_snapshot(
+                session,
+                uuid4(),
+                ParseResult(
+                    synthetic_crashes(6, fatalities=2) + synthetic_crashes(4, first=50) + old
+                ),
+                SNAPSHOT_AT,
+            )
+        result = asyncio.run(enrich())
+        through, elsewhere = result.routes
+        assert elsewhere.crash_hotspots == []
+        assert through.crash_hotspots is not None and len(through.crash_hotspots) == 1
+        (spot,) = through.crash_hotspots
+        assert (spot.accidents, spot.fatalities, spot.injuries) == (10, 2, 10)
+        assert spot.position == pytest.approx(JUNCTION, abs=1e-3)
+        history = result.crash_history
+        assert history is not None
+        assert history.period_end == SNAPSHOT_AT
+        assert history.period_start == now - timedelta(days=730)
+        assert (history.corridor_meters, history.cell_meters) == (250, 500)
+        assert history.source.license_id == "CC0-1.0"
+        assert history.source.retrieved_at == SNAPSHOT_AT
+        assert domain.SourceMetadata.model_validate(history.source.model_dump())
+
+        stale = CrashHistoryService(database, clock=lambda: SNAPSHOT_AT + timedelta(hours=73))
+        assert asyncio.run(enrich(stale)) == plain
+        assert asyncio.run(CrashHistoryService(database).enrich(TripResult(routes=[]))) == (
+            TripResult(routes=[])
+        )
+
+        unreachable = make_engine("postgresql+psycopg://nobody:none@127.0.0.1:1/none")
+        try:
+            assert asyncio.run(enrich(CrashHistoryService(unreachable, clock=lambda: now))) == plain
+        finally:
+            unreachable.dispose()
+    finally:
+        with Session(database) as session, session.begin():
+            session.execute(delete(records.RoadCrash))

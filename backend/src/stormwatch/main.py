@@ -36,6 +36,7 @@ from stormwatch.providers.sentinel_scenes import SentinelScenes
 from stormwatch.providers.valhalla import Valhalla
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
+from stormwatch.services.crash_history import CrashHistoryService
 from stormwatch.services.forecast_only import ForecastOnlyWeather, RiskProvider, WarningProvider
 from stormwatch.services.live_layers import LiveImageryLayers
 from stormwatch.services.weather import (
@@ -91,6 +92,7 @@ def create_app(
                 if config.valhalla_url
                 else None
             )
+            app.state.crash_history = CrashHistoryService(engine) if engine is not None else None
             app.state.sentinel_scenes = SentinelScenes(client)
             app.state.sentinel_detail = (
                 SentinelDetail(client, config.sentinel_client_id, config.sentinel_client_secret)

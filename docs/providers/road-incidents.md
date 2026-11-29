@@ -1,8 +1,9 @@
 # Road incidents and crash history: feasibility and proposal
 
-Status: **proposal, not approved**. The sources below are not approved for production use.
-Their licence and access terms are unverified. Nothing in this document changes the shared
-contracts; the proposed trip fields are for Agent 1 to review.
+Status: the **live incident feeds are a proposal, not approved**. Their licence and access
+terms are unverified. The **Ministry crash history is implemented**; see
+[mvr-crashes.md](mvr-crashes.md). Its trip fields (`crashHotspots`, `crashHistory`) are for
+Agent 1 to review. The proposed `incidents` field below is not implemented.
 
 ## Sources
 
@@ -11,13 +12,13 @@ contracts; the proposed trip fields are for Agent 1 to review.
 | National Access Point `datasheet.api.bg`, distribution `d2-accidents` | Accidents and incidents on the national road network, DATEX II v2 | Anonymous HTTP, pull, `https://datasheet.api.bg/files/YYYYMMDD_danger_d01.xml` | 15 minutes | Catalogue states "Not declared" | **BLOCKED** until licence is confirmed |
 | National Access Point `datasheet.api.bg`, distribution `d2-roadworks` | Short-term roadworks on the republican network, DATEX II v2 | Anonymous HTTP, pull, `files/YYYYMMDD_roadworks_r03.xml` | 15 minutes | "Not declared" | **BLOCKED** until licence is confirmed |
 | `traffic.api.bg` (Road Infrastructure Agency, launched 29 Oct 2026) | Road conditions, roadworks, restrictions, accidents and risks on an interactive map | No documented machine-readable API found | Not documented | Not documented | **BLOCKED**: ask the agency for a feed or use only as a link |
-| Ministry of Interior, "Актуални данни за ПТП" on `data.egov.bg` (dataset `f2022335-3a5d-4d3d-a4b7-3a6d84ed8241`) | Every accident recorded since 1 January 2024, with casualties, type, road type, municipality, time and coordinates in BGS2005 (EPSG:7804) | CKAN API (`/api/3/action/package_show`) then CSV resource | Dataset states hourly; registri.bg states daily | CC BY 4.0 (per registri.bg) | Candidate for history; confirm update frequency and attribution |
+| Ministry of Interior, "Актуални данни за ПТП" on `data.egov.bg` (dataset `4b948dd7-c9ef-4239-b2de-9b8e1c312467`) | Every accident recorded since 1 January 2024, with casualties, type, road type, municipality, time and WGS84 coordinates | `data.egov.bg` portal API (`listResources`, then CSV download) | Dataset states hourly | **CC0 1.0** (verified through the portal's terms of use) | **Implemented** for crash history; see [mvr-crashes.md](mvr-crashes.md) |
 
 Source references:
 - [accidents catalogue record](https://datex2.naps.inqms.tamtamresearch.com/naps-browser/nap/datasheet.api.bg/catalogue-record/bg-ria_d2-accidents/index.html)
 - [roadworks catalogue record](https://datex2.naps.inqms.tamtamresearch.com/naps-browser/nap/datasheet.api.bg/catalogue-record/bg-ria_d2-roadworks/index.html)
 - [traffic.api.bg announcement](https://www.mrrb.bg/bg/agenciya-putna-infrastruktura-puska-sistema-za-aktualna-putna-informaciya-v-realno-vreme/)
-- [registri.bg methodology](https://registri.bg/en/road-accidents/)
+- [Ministry dataset on data.egov.bg](https://data.egov.bg/data/view/4b948dd7-c9ef-4239-b2de-9b8e1c312467)
 
 ## Probe
 
@@ -37,16 +38,16 @@ text, which succeeds. Any production parser needs the same handling and should l
 1. **Live feed (`providers/road_incidents/`).** Parse DATEX II situations with `defusedxml`.
    Keep the provider's identifiers and timestamps. Match records to the route corridor with the
    existing `geo/distance` helpers. Include only records active at the expected passage time.
-2. **Crash history (`ingestion/crash_history.py`).** Download the Ministry CSV daily, reproject
-   coordinates from EPSG:7804 to WGS84 with `pyproj`, and store records in PostGIS through Agent 1's
-   repositories. Skip records without usable coordinates and count them.
-3. **Hotspots.** Cluster accidents along the corridor. Report counts, fatalities and injuries.
-   Without traffic volumes these are accident concentrations, not risk rates.
+2. **Crash history.** Implemented. See [mvr-crashes.md](mvr-crashes.md).
+3. **Hotspots.** Implemented as crash concentrations in 500 m grid cells along the route. They
+   are not risk rates. The `hotspots` example below is superseded by `routes[].crashHotspots`.
 4. **Scheduling.** Use Agent 1's scheduler and locks, with a per-feed freshness timestamp.
 
 ## Proposed trip response fields (for Agent 1)
 
-These fields are additive and optional. Each carries its own source metadata.
+The `incidents` field is still a proposal. The `hotspots` field was replaced by the
+implemented `routes[].crashHotspots` and `crashHistory`. Fields are additive and optional, and
+each carries its own source metadata.
 
 ```json
 {
@@ -101,5 +102,4 @@ The example values are illustrative. They are not measured data.
 1. Does the National Access Point licence allow commercial redistribution and caching?
 2. Does `traffic.api.bg` offer a machine-readable feed with terms?
 3. How are DATEX II accident locations encoded in the live file (point coordinates or road references)? The probed file has one record; the location encoding is not yet inspected.
-4. Which update frequency applies to the Ministry CSV?
-5. What hotspot definition should the product use (grid size, time window, severity weighting)?
+4. Should live incidents come from a commercial provider (HERE Traffic) instead? Its terms restrict caching and combining with open-licence data, so the licence needs review first.
