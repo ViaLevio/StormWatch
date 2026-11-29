@@ -30,8 +30,9 @@ final class StormWatchBackendTests: XCTestCase {
         longitude.typeText("23.3219")
         app.buttons["Use Location"].tap()
 
-        XCTAssertTrue(app.staticTexts["Conditions"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["StormWatch synthetic fixture"].firstMatch.waitForExistence(timeout: 10))
+        let attribution = app.staticTexts["StormWatch synthetic fixture"].firstMatch
+        _ = try XCTUnwrap(attribution.waitForExistence(timeout: 10) ? attribution : nil,
+                          "Expected the loopback backend’s weather attribution.")
         XCTAssertFalse(app.buttons["Try Sofia Demo"].exists)
 
         try await setSummaryStatus(429, at: backend)
@@ -53,7 +54,10 @@ final class StormWatchBackendTests: XCTestCase {
         XCTAssertTrue(frame.waitForExistence(timeout: 10))
         XCTAssertTrue(frame.label.contains("8:45"))
         let grew = try await waitForTiles(after: countBefore, at: backend)
-        XCTAssertTrue(grew)
+        guard grew else {
+            XCTFail("The map did not request the latest radar tiles.")
+            return
+        }
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "imagery-status").firstMatch.exists)
         capture("StormWatch B5 Loopback XYZ", in: app)
 

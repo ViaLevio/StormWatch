@@ -15,6 +15,13 @@ jobs:
           curl --fail --show-error --location https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Select Xcode for the installed simulator
+        shell: bash
+        run: |
+          developer_dir="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' \
+            | sort -V | tail -n 1)"
+          test -n "$developer_dir"
+          echo "DEVELOPER_DIR=$developer_dir/Contents/Developer" >> "$GITHUB_ENV"
       - run: xcodegen generate
       - run: xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - uses: astral-sh/setup-uv@v6
@@ -22,7 +29,7 @@ jobs:
         shell: bash
         run: |
           device_id="$(xcrun simctl list devices available --json | jq -er '
-            .devices | to_entries | map(select(.key | contains(".iOS-")))
+            .devices | to_entries | map(select(.key | contains(".iOS-26-")))
             | sort_by(.key | split(".iOS-")[1] | split("-") | map(tonumber))
             | reverse | map(.value[]) | map(select(.name | startswith("iPhone"))) | first | .udid
           ')"
@@ -38,7 +45,12 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18086/ready > /dev/null || { cat "$log_file"; exit 1; }
+          xcodebuild -project StormWatch.xcodeproj -scheme StormWatch \
+            -destination "platform=iOS Simulator,id=$device_id" \
+            -parallel-testing-enabled NO -skip-testing:StormWatchUITests/StormWatchBackendTests \
+            CODE_SIGNING_ALLOWED=NO test
           TEST_RUNNER_STORMWATCH_TEST_BACKEND_URL=http://127.0.0.1:18086 \
             xcodebuild -project StormWatch.xcodeproj -scheme StormWatch \
             -destination "platform=iOS Simulator,id=$device_id" \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+            -parallel-testing-enabled NO -only-testing:StormWatchUITests/StormWatchBackendTests \
+            CODE_SIGNING_ALLOWED=NO test

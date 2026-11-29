@@ -191,7 +191,7 @@ struct WeatherMapView: View {
                 }
                 .padding()
             }
-            .overlay(alignment: .bottom) { controls.padding() }
+            .safeAreaInset(edge: .bottom, spacing: 0) { controls.padding() }
         } else {
             ContentUnavailableView("Map Unavailable", systemImage: "map")
         }

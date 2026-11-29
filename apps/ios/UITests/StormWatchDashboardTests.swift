@@ -6,7 +6,7 @@ final class StormWatchDashboardTests: XCTestCase {
         continueAfterFailure = false
         let app = launch()
         let demo = app.buttons["Try Sofia Demo"]
-        XCTAssertTrue(demo.waitForExistence(timeout: 10))
+        reveal(demo, in: app)
         demo.tap()
 
         reveal(app.staticTexts["Fog and visibility"], in: app)

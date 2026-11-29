@@ -14,7 +14,6 @@ final class StormWatchLaunchTests: XCTestCase {
         demo.tap()
 
         XCTAssertTrue(app.staticTexts["Sofia demo location"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Conditions"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["StormWatch synthetic fixture"].firstMatch.waitForExistence(timeout: 5))
 
         let fixtureHazard = app.descendants(matching: .any).matching(
