@@ -211,6 +211,7 @@ private struct DashboardVisibilitySection: View {
     private func updateAndSource(_ source: SourceMetadata) -> some View {
         Group {
             timeRow("Last updated", at: source.retrievedAt)
+                .accessibilityIdentifier("dashboard-visibility-updated")
             weatherAttribution(source)
         }
     }

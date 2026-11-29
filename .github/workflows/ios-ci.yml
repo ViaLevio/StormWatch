@@ -45,12 +45,14 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18086/ready > /dev/null || { cat "$log_file"; exit 1; }
+          ui_status=0
           xcodebuild -project StormWatch.xcodeproj -scheme StormWatch \
             -destination "platform=iOS Simulator,id=$device_id" \
             -parallel-testing-enabled NO -skip-testing:StormWatchUITests/StormWatchBackendTests \
-            CODE_SIGNING_ALLOWED=NO test
+            CODE_SIGNING_ALLOWED=NO test || ui_status=$?
           TEST_RUNNER_STORMWATCH_TEST_BACKEND_URL=http://127.0.0.1:18086 \
             xcodebuild -project StormWatch.xcodeproj -scheme StormWatch \
             -destination "platform=iOS Simulator,id=$device_id" \
             -parallel-testing-enabled NO -only-testing:StormWatchUITests/StormWatchBackendTests \
             CODE_SIGNING_ALLOWED=NO test
+          exit "$ui_status"

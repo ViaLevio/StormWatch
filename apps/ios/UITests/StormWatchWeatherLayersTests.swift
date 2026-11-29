@@ -35,7 +35,9 @@ final class StormWatchWeatherLayersTests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Official warnings"].exists)
         // The fixture warning covers the point just southeast of the Sofia map center.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.55)).tap()
+        let map = app.descendants(matching: .any).matching(identifier: "stormwatch-native-map").firstMatch
+        XCTAssertTrue(map.exists)
+        map.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.55)).tap()
 
         XCTAssertTrue(app.navigationBars["Official warning"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any).matching(
