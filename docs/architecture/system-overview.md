@@ -1,5 +1,7 @@
 # System overview
 
+Explore the seven [architecture diagrams and implementation notes](current-architecture.md) or [download the illustrated overview (PDF)](StormWatch-architecture.pdf).
+
 StormWatch uses a modular FastAPI backend and native SwiftUI iOS client.
 A React admin application will display protected operational status.
 Android can later share the HTTP and geospatial contracts.
