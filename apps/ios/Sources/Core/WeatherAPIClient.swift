@@ -34,6 +34,8 @@ enum WeatherAPIError: LocalizedError, Equatable {
             String(localized: "The weather service is busy. Try again in a moment.")
         case .unavailable:
             String(localized: "The weather service is temporarily unavailable.")
+        case .httpStatus(401), .httpStatus(403):
+            String(localized: "This backend denied access to the weather service.")
         case .httpStatus:
             String(localized: "The weather service could not complete the request.")
         }

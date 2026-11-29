@@ -17,3 +17,28 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: xcodegen generate
       - run: xcodebuild -project StormWatch.xcodeproj -scheme StormWatch -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - uses: astral-sh/setup-uv@v6
+      - name: Test on an installed iPhone simulator
+        shell: bash
+        run: |
+          device_id="$(xcrun simctl list devices available --json | jq -er '
+            .devices | to_entries | map(select(.key | contains(".iOS-")))
+            | sort_by(.key | split(".iOS-")[1] | split("-") | map(tonumber))
+            | reverse | map(.value[]) | map(select(.name | startswith("iPhone"))) | first | .udid
+          ')"
+          uv sync --project ../../backend --locked --no-dev
+          log_file="$RUNNER_TEMP/stormwatch-ios-fixtures.log"
+          PYTHONDONTWRITEBYTECODE=1 uv run --project ../../backend --locked --no-dev \
+            uvicorn fixture_backend:app --app-dir Tools --host 127.0.0.1 \
+            --port 18086 --no-access-log >"$log_file" 2>&1 &
+          backend_pid=$!
+          trap 'kill "$backend_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..25}; do
+            if curl -fsS http://127.0.0.1:18086/ready > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18086/ready > /dev/null || { cat "$log_file"; exit 1; }
+          TEST_RUNNER_STORMWATCH_TEST_BACKEND_URL=http://127.0.0.1:18086 \
+            xcodebuild -project StormWatch.xcodeproj -scheme StormWatch \
+            -destination "platform=iOS Simulator,id=$device_id" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test

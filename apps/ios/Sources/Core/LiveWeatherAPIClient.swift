@@ -3,12 +3,27 @@ import Foundation
 struct LiveWeatherAPIClient: WeatherAPIClient {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        return URLSession(configuration: configuration)
+    }()
+
     private let baseURL: URL
     private let transport: Transport
 
-    init(baseURL: URL, transport: @escaping Transport = { try await URLSession.shared.data(for: $0) }) {
+    init(baseURL: URL, transport: Transport? = nil) {
         self.baseURL = baseURL
-        self.transport = transport
+        self.transport = transport ?? { try await Self.session.data(for: $0) }
+    }
+
+    func current(at location: WeatherLocation) async throws -> CurrentResponse {
+        try await get("current", query: query(for: location, includeRadius: false))
+    }
+
+    func forecast(at location: WeatherLocation) async throws -> ForecastResponse {
+        try await get("forecast", query: query(for: location, includeRadius: false))
     }
 
     func summary(at location: WeatherLocation) async throws -> SummaryResponse {

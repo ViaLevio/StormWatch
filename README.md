@@ -156,7 +156,10 @@ implementation and acceptance criteria.
 - [x] **B2 · MapLibre and geolocation.** Add the native map, location permission flow, manual location selection, radius controls, and saved map preferences.
 - [x] **B3 · Weather layers and time controls.** Render hazard and warning geometry, radar and satellite frames, attribution, and freshness states.
 - [x] **B4 · Weather dashboard and settings.** Add conditions, forecasts, hazard details, saved locations, alert preferences, and accessibility.
-- [x] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
+- [ ] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
+  - [x] Exercise the iOS integration against the local v1 fixture API and synthetic XYZ tiles.
+  - [x] Preview live RainViewer and Meteosat imagery through the local backend.
+  - [ ] Verify the hosted staging deployment and run on a physical iPhone when available.
 
 ### Agent 3 · Weather intelligence
 

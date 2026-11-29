@@ -120,31 +120,129 @@ and state tests against the checked-out fixtures with Swift Package Manager.
 swift test --enable-swift-testing --disable-xctest
 ```
 
-## Connect to a StormWatch backend
+## Run against a StormWatch backend
 
-In Xcode, edit the StormWatch scheme and add these environment variables under
-**Run → Arguments**. Use an HTTPS backend origin or a loopback HTTP address
-for local simulator development. Leave the `/api/v1` suffix off the URL.
+Select the **StormWatch-Staging** scheme in Xcode. Its Run action sets
+`STORMWATCH_MODE=staging` and defaults `STORMWATCH_API_URL` to
+`http://127.0.0.1:8000`. Set the URL to the environment supplied by the
+backend owner. Use an HTTPS origin for staging. Add a base path if the
+deployment requires it and omit the `/api/v1` suffix. Simulator development
+also accepts loopback HTTP. The weather routes use the public v1 contract.
 
-| Variable | Example |
-| --- | --- |
-| `STORMWATCH_MODE` | `staging` |
-| `STORMWATCH_API_URL` | `http://localhost:8000` |
-
-To start the backend with synthetic fixtures, run this from the repository root.
+To start the repository backend with shared synthetic fixtures, run from
+the repository root with live adapters disabled.
 
 ```sh
 uv sync --project backend --locked
-uv run --project backend uvicorn stormwatch.main:app --no-access-log
+STORMWATCH_LIVE_FORECASTS=0 STORMWATCH_LIVE_HAZARD_MAP=0 \
+  uv run --project backend uvicorn stormwatch.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Backend mode uses the v1 weather endpoints and displays the source attribution
-supplied by the server. The local backend also serves synthetic data. If the
-app has already been installed in the booted simulator, the same configuration
-can be passed at launch.
+With the app already installed on the booted simulator, use this command
+to select the same configuration without Xcode.
 
 ```sh
 SIMCTL_CHILD_STORMWATCH_MODE=staging \
-  SIMCTL_CHILD_STORMWATCH_API_URL=http://localhost:8000 \
+  SIMCTL_CHILD_STORMWATCH_API_URL=http://127.0.0.1:8000 \
   xcrun simctl launch --terminate-running-process booted org.stormwatch.app
 ```
+
+The app surfaces the attribution supplied by the backend, including the
+synthetic fixture label. A temporary network failure, rate limit, or
+service outage can reuse the last successful in-memory response for the
+same screen and query when it was fetched within 30 minutes. The screen
+shows the fetch time, error and retry action. Authorization and decoding
+failures clear that fallback. A changed location or radius starts a new
+request. Map imagery retains its own coverage and expiry checks.
+
+### Verify the staging handoff
+
+Run the typed Swift probe from the repository root with Xcode selected.
+It decodes `current`, `forecast`, `summary`, `hazards`, `warnings`,
+`hazards/{id}` and `layers` using the app's models. Run it at a location
+where the backend owner expects coverage, then repeat outside that area.
+An empty or partial response can be valid. The local fixture baseline
+uses Sofia for coverage and London for the empty case.
+
+```sh
+apps/ios/Tools/check-backend.sh http://127.0.0.1:8000 42.6977 23.3219
+apps/ios/Tools/check-backend.sh http://127.0.0.1:8000 51.5 -0.13
+```
+
+Once the backend is serving approved imagery descriptors, append
+`--tiles` with the authorized staging URL. The probe requests one XYZ
+tile per compatible layer and checks that it decodes as an image. Open
+Map on Simulator and step through the radar and satellite frames to
+check geographic alignment, timestamps and attribution. The stock
+fixture backend contains placeholder tile URLs. The loopback-only
+harness below serves synthetic XYZ tiles alongside the real fixture API.
+
+```sh
+uv run --project backend uvicorn fixture_backend:app --app-dir apps/ios/Tools \
+  --host 127.0.0.1 --port 18086 --no-access-log
+```
+
+In another terminal, from the repository root, replace `<device-id>`
+with an installed iPhone Simulator identifier.
+
+```sh
+apps/ios/Tools/check-backend.sh http://127.0.0.1:18086 42.6977 23.3219 --tiles
+TEST_RUNNER_STORMWATCH_TEST_BACKEND_URL=http://127.0.0.1:18086 \
+  xcodebuild -project apps/ios/StormWatch.xcodeproj -scheme StormWatch \
+  -destination 'platform=iOS Simulator,id=<device-id>' -parallel-testing-enabled NO \
+  -only-testing:StormWatchUITests/StormWatchBackendTests CODE_SIGNING_ALLOWED=NO test
+```
+
+This opt-in test exercises the app's real HTTP path. It forces a `429`,
+checks that cached conditions remain visible, verifies that MapLibre
+requests the selected radar frame as XYZ images, and selects an expired
+frame. iOS CI starts the loopback fixture harness before running the
+Simulator suite with synthetic weather.
+
+### Device setup and troubleshooting
+
+- **Simulator destination** — Select full Xcode with `DEVELOPER_DIR`
+  and install an iOS runtime in Xcode. Use `xcrun simctl list devices available`
+  to find the identifier.
+- **Signing and permissions on iPhone** — In Signing & Capabilities,
+  choose your development team for the app and an available bundle
+  identifier. Connect and trust the iPhone, then enable Developer Mode if
+  iOS prompts you. Run the scheme from Xcode using the supplied HTTPS
+  staging URL. Check **Use Current Location**, approximate location,
+  denial with manual selection, and the map/overview result for the same point.
+- **Weather service unreachable** — Check the chosen scheme, URL and `/ready`.
+  On a physical iPhone, `127.0.0.1` refers to the phone. Use the HTTPS
+  staging URL for device testing. A `401` or `403` requires access from the
+  staging owner. A `429` or `503` can be retried after access recovers.
+- **Imagery unavailable** — Check whether `/weather/layers` advertises a
+  supported XYZ template, coverage for the selected location, an eligible
+  frame timestamp and a valid expiry. Refresh from the Map's Weather Layers
+  sheet. With only live forecasts enabled, the backend returns an empty
+  partial imagery catalog. The forecast-only service also returns `404` for
+  individual hazard detail. The dashboard can display the report supplied by
+  the hazards list. Full staging verification requires a deployment that
+  serves approved imagery and report details.
+
+### Agent 2 handoff status
+
+The 2026-11-29 run passed 55 tests on an iPhone 18 Pro Simulator with iOS 27.2.
+The v1 probe decoded the seven weather routes used for iOS integration against
+the local StormWatch fixture backend (contract version 0.1.0). The loopback
+harness served decodable radar and satellite PNGs, and the Simulator rendered
+synthetic radar and showed the expired-frame and rate-limit states.
+
+A live-enabled local backend returned 24 Open-Meteo forecast entries. At the
+fixed Sofia test point, the catalog exposed 12 RainViewer radar frames and
+seven Meteosat GeoColour frames. The probe decoded a 256 × 256 XYZ image from
+each provider. The Simulator selected both layers and displayed their
+observation times and attribution.
+
+To reproduce the local provider preview, start the backend with
+`STORMWATCH_LIVE_FORECASTS=1` and `STORMWATCH_LIVE_GEOCOLOUR=1`. Add
+`STORMWATCH_LOCAL_RADAR=1` for the documented personal or educational radar
+preview. Repeat the probe with `--tiles` and select each layer from the Map.
+[Provider setup](../web/README.md)
+
+Deployment verification still requires Agent 1's hosted staging URL.
+Physical-device verification requires a connected iPhone and a signed
+development build.
