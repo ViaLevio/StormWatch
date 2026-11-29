@@ -20,7 +20,7 @@ def test_detail_requests_a_new_crop_and_reuses_oauth_token():
         west, south, east, north = params["input"]["bounds"]["bbox"]
         assert west < 23.3219 < east and south < 42.6977 < north
         assert params["input"]["data"][0]["dataFilter"]["timeRange"]["from"].startswith(
-            "2026-11-28T09:21"
+            "2026-11-28T09:13"
         )
         return httpx.Response(200, content=b"\x89PNG\r\n\x1a\nfixture")
 

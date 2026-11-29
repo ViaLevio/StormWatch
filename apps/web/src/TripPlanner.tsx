@@ -1,5 +1,5 @@
 import type { Location } from "./weather";
-import { demoComparison, googleDirectionsUrl } from "./trip";
+import type { TripResult } from "./trip";
 
 interface Props {
   origin?: Location;
@@ -8,22 +8,24 @@ interface Props {
   picking?: "origin" | "destination";
   pick: (endpoint: "origin" | "destination") => void;
   setEndpoint: (endpoint: "origin" | "destination", point: Location) => void;
-  loadDemo: () => void;
+  plan: () => void;
+  result?: TripResult;
+  routeIndex: number;
+  selectRoute: (index: number) => void;
+  pending: boolean;
+  error: string;
   clear: () => void;
-  demo: boolean;
   departure: string;
   setDeparture: (departure: string) => void;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+  hour: "2-digit", minute: "2-digit",
 });
 
 export function TripPlanner(props: Props) {
   const selectedLocation = props.location;
-  const routes = props.demo ? demoComparison(props.departure) : [];
-  const lowerExposure = routes.some((route) => route.weather === "warning") &&
-    routes.filter((route) => route.weather === "no-overlap").sort((a, b) => a.minutes - b.minutes)[0];
+  const routes = props.result?.routes ?? [];
 
   return <section className="sidebar-section">
     <div className="section-title"><h2>Trip planner</h2></div>
@@ -43,28 +45,34 @@ export function TripPlanner(props: Props) {
         </div>;
       })}
     </div>
-    {props.demo && <label className="imagery-picker">Demo departure time (UTC)
+    <label className="imagery-picker">Departure time (optional)
       <input type="datetime-local" value={props.departure} onChange={(event) => props.setDeparture(event.currentTarget.value)} />
-    </label>}
+    </label>
     <div className="trip-actions">
-      <button type="button" onClick={props.loadDemo}>Load Sofia–Plovdiv demo</button>
+      <button type="button" onClick={props.plan} disabled={props.pending || !props.origin || !props.destination}>
+        {props.pending ? "Finding routes…" : "Find routes"}
+      </button>
       {(props.origin || props.destination) && <button type="button" onClick={props.clear}>Clear trip</button>}
     </div>
-    {props.demo ? <>
-      <p className="empty">Sample routes and weather. The shaded area is a demo warning for heavy rain, valid 12:30–13:10 UTC on 28 Nov 2026.</p>
+    {props.pending && <p className="empty" role="status">Checking routes and official weather warnings…</p>}
+    {props.error && <p className="empty" role="alert">{props.error}</p>}
+    {props.result && !routes.length && <p className="empty">No driving route found between these points.</p>}
+    {routes.length > 0 && <>
       <ul className="event-list">
-        {routes.map((route) => <li key={route.id} className="trip-route">
-          <strong>{route.name}</strong>
-          <span>{route.km} km · {route.minutes} min · Arrive {time.format(route.arrival)} UTC</span>
-          <span>{route.weather === "warning" && route.encounter !== null
-            ? `Sample heavy rain warning around ${time.format(route.encounter)} UTC. Passage time is approximate.`
-            : route.weather === "unknown" ? "Weather unknown for part of this trip."
-              : "No overlap with the sample warning."}</span>
-          {lowerExposure && lowerExposure.id === route.id && <span>Lower predicted exposure in this demo.</span>}
+        {routes.map((route, index) => <li key={index} className="trip-route">
+          <button type="button" aria-pressed={index === props.routeIndex} onClick={() => props.selectRoute(index)}>
+            {index === 0 ? "Fastest route" : `Alternative ${index}`}
+          </button>
+          <span>{(route.distance / 1000).toFixed(1)} km · {Math.round(route.duration / 60)} min · Arrive {time.format(new Date(route.arrivalAt))}</span>
+          <span>{route.weather === "severe"
+            ? `Severe warning: ${route.warning ?? "weather hazard"} around ${time.format(new Date(route.encounterAt ?? route.arrivalAt))}.`
+            : route.weather === "unknown" ? "Official warning coverage is incomplete."
+              : "No severe official warning found at sampled points."}</span>
+          {props.result?.suggestedIndex === index && <strong>Suggested alternative</strong>}
         </li>)}
       </ul>
-    </> : <p className="empty">Open Google Maps for live routes and arrival estimates. Use the demo to try weather comparison.</p>}
-    {props.destination && <p className="empty"><a href={googleDirectionsUrl(props.destination, props.origin)}
-      target="_blank" rel="noreferrer">Open in Google Maps</a>{props.demo && " · Google Maps may choose a different route."}</p>}
+      {routes[0]?.weather === "severe" && props.result?.suggestedIndex == null &&
+        <p className="empty">No lower-exposure alternative could be confirmed.</p>}
+    </>}
   </section>;
 }

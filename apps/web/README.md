@@ -30,20 +30,34 @@ sends an approximate area to the public Copernicus catalogue. The previews and
 cloud cover describe whole scenes, and the panel reports missing imagery
 independently from the forecast and warning feeds.
 
+For personal or educational previews, `STORMWATCH_LOCAL_RADAR=1` enables
+RainViewer's observed precipitation frames in **Radar & satellite**. Only
+recent past frames are shown. Weather satellite overlays use a separate feed.
+
 **View detailed image** requests a 512 × 512 true-color crop, roughly 5 km
 across, near the preview's capture time. Set `STORMWATCH_SENTINEL_CLIENT_ID`
 and `STORMWATCH_SENTINEL_CLIENT_SECRET` in the backend environment to enable
 it. Use a Copernicus Data Space OAuth client and keep its credentials outside
 the web bundle and Git. Expand a preview to make a processing request.
+The detail view also shows scene-classification metrics for the same area
+near the capture time. Cloud cover uses observed pixels. The snow or ice
+estimate uses clear, classifiable pixels and is withheld when less than
+20% of the area is usable.
 [Sentinel Hub authentication](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Overview/Authentication.html)
+
+**Flood observations** displays dated Copernicus EMS Global Flood Monitoring
+tiles in API mode. Choose a UTC day and switch between observed flood extent
+and the satellite footprint to see where coverage was available.
 
 ## Google Maps basemap
 
-The **Trip planner** can hand a selected origin and destination to Google Maps
-with a directions link. It does not require the Google Routes API. **Load
-Sofia–Plovdiv demo** displays two synthetic routes and a timed sample warning.
-Change the demo departure time to compare the estimated encounter time. Real
-routes and weather comparisons are not calculated by this demo.
+The **Trip planner** uses the selected pins to request driving routes from
+Valhalla. Configure `STORMWATCH_VALHALLA_URL` on the backend with a Valhalla
+server base URL. The localhost preview may use the FOSSGIS public demo for
+light testing. Use a dedicated server for deployment. The route request sends
+both trip endpoints to the configured server. Official warning checks are
+limited to Bulgaria and use approximate passage times at sampled points.
+[Valhalla public demo usage](https://valhalla.github.io/valhalla/start/introduction/)
 
 Enable **Maps JavaScript API** in a Google Cloud project. Create a browser key
 restricted to the Maps JavaScript API and to your app's website origins. For

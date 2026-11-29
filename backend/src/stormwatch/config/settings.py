@@ -44,3 +44,11 @@ class Settings:
     sentinel_client_secret: str | None = field(
         default_factory=lambda: os.environ.get("STORMWATCH_SENTINEL_CLIENT_SECRET"), repr=False
     )
+
+    valhalla_url: str | None = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_VALHALLA_URL")
+    )
+
+    local_radar: bool = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_LOCAL_RADAR") == "1"
+    )

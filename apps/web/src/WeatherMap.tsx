@@ -22,7 +22,7 @@ export interface WeatherMapProps {
   visibleIds: ReadonlySet<string>;
   pickingLocation: boolean;
   trip?: FeatureCollection;
-  tripDemo: boolean;
+  tripBounds?: { west: number; south: number; east: number; north: number };
   imagery?: RasterOverlay;
   onLocation: (location: Location) => void;
   onHazard: (id: string) => void;
@@ -102,13 +102,9 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
         paint: { "circle-color": color, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
       });
       instance.addSource("trip", { type: "geojson", data: latest.current.trip ?? { type: "FeatureCollection", features: [] } });
-      instance.addLayer({ id: "trip-warning", type: "fill", source: "trip",
-        filter: ["==", ["get", "trip"], "demo-warning"],
-        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 },
-      });
       instance.addLayer({ id: "trip-routes", type: "line", source: "trip",
         filter: ["==", ["get", "trip"], "route"],
-        paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2, 1] },
+        paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "active"], true], 5, 3] },
       });
       instance.addLayer({ id: "trip-pins", type: "circle", source: "trip",
         filter: ["==", ["get", "trip"], "pin"],
@@ -150,8 +146,9 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
   }, [props.trip, styleRevision]);
 
   useEffect(() => {
-    if (props.tripDemo && styleRevision) map.current?.fitBounds([[23.25, 41.98], [24.83, 42.76]], { padding: 50, duration: 400 });
-  }, [props.tripDemo, styleRevision]);
+    const bounds = props.tripBounds;
+    if (bounds && styleRevision) map.current?.fitBounds([[bounds.west, bounds.south], [bounds.east, bounds.north]], { padding: 50, duration: 400, maxZoom: 13 });
+  }, [props.tripBounds, styleRevision]);
 
   useEffect(() => {
     const instance = map.current;
@@ -174,7 +171,7 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
     };
     instance.on("error", tileFailed);
     instance.on("sourcedata", tileReady);
-    instance.addSource(id, { type: "raster", tiles: [frame.url], bounds: frame.bounds, tileSize: 256 });
+    instance.addSource(id, { type: "raster", tiles: [frame.url], bounds: frame.bounds, tileSize: 256, maxzoom: frame.maxZoom });
     instance.addLayer(
       { id, type: "raster", source: id, paint: { "raster-opacity": 0.68, "raster-fade-duration": 0 } },
       "weather-fill",

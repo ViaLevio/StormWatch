@@ -9,7 +9,9 @@ from openapi_spec_validator import validate
 from pydantic import BaseModel
 
 from stormwatch.domain import installations, models
+from stormwatch.providers.sentinel_detail import SatelliteAreaMetrics
 from stormwatch.providers.sentinel_scenes import SentinelObservations
+from stormwatch.providers.valhalla import TripRequest, TripResult
 
 ROOT = Path(__file__).resolve().parents[1] / "contracts"
 EXAMPLES = {
@@ -102,6 +104,18 @@ def openapi() -> dict:
     }
     routes = [
         ("/health", "health", models.Health, [], "application/json"),
+        (
+            "/weather/satellite-metrics",
+            "satelliteMetrics",
+            SatelliteAreaMetrics,
+            [
+                *parameters,
+                parameter(
+                    "capturedAt", {"type": "string", "format": "date-time"}, True
+                ),
+            ],
+            "application/json",
+        ),
         (
             "/weather/satellite-scenes",
             "satellite_scenes",
@@ -232,6 +246,45 @@ def openapi() -> dict:
                         "image/png": {"schema": {"type": "string", "format": "binary"}}
                     },
                 },
+                "422": errors["422"],
+                "503": errors["503"],
+            },
+        }
+    }
+    paths["/api/v1/weather/flood-tiles/{layer}/{day}/{z}/{x}/{y}.png"] = {
+        "get": {
+            "operationId": "observedFloodTile",
+            "parameters": [
+                parameter(
+                    "layer",
+                    {"type": "string", "enum": ["extent", "footprint"]},
+                    True,
+                    "path",
+                ),
+                parameter("day", {"type": "string", "format": "date"}, True, "path"),
+                *[
+                    parameter(axis, {"type": "integer", "minimum": 0}, True, "path")
+                    for axis in ("z", "x", "y")
+                ],
+            ],
+            "responses": {
+                "200": {
+                    "description": "Dated Copernicus Global Flood Monitoring PNG tile",
+                    "content": {
+                        "image/png": {"schema": {"type": "string", "format": "binary"}}
+                    },
+                },
+                "422": errors["422"],
+                "503": errors["503"],
+            },
+        }
+    }
+    paths["/api/v1/routes/plan"] = {
+        "post": {
+            "operationId": "planTrip",
+            "requestBody": request_body(TripRequest),
+            "responses": {
+                "200": response(TripResult, "Candidate routes and warning comparison"),
                 "422": errors["422"],
                 "503": errors["503"],
             },

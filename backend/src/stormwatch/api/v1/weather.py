@@ -1,6 +1,7 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, cast
 
+import httpx
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -8,9 +9,11 @@ from fastapi.responses import JSONResponse
 from stormwatch.api.errors import ApiError
 from stormwatch.domain import models
 from stormwatch.providers.base import ProviderError
-from stormwatch.providers.sentinel_detail import SentinelDetail
+from stormwatch.providers.flood_monitoring import FloodLayer, flood_tile
+from stormwatch.providers.sentinel_detail import SatelliteAreaMetrics, SentinelDetail
 from stormwatch.providers.sentinel_scenes import SentinelObservations, SentinelScenes
 from stormwatch.services.forecast_only import ForecastOnlyWeather
+from stormwatch.services.live_layers import LiveRadarLayers
 from stormwatch.services.weather import LayerCatalog, WeatherQuery, WeatherService
 
 router = APIRouter(prefix="/weather", tags=["weather"])
@@ -27,15 +30,15 @@ def get_weather(request: Request) -> WeatherService | ForecastOnlyWeather:
     return service
 
 
-def get_layers(request: Request) -> LayerCatalog:
-    service = cast(LayerCatalog | None, request.app.state.layers)
+def get_layers(request: Request) -> LayerCatalog | LiveRadarLayers:
+    service = cast(LayerCatalog | LiveRadarLayers | None, request.app.state.layers)
     if service is None:
         raise ApiError(503, "LAYERS_UNAVAILABLE", "Weather layers are unavailable")
     return service
 
 
 Weather = Annotated[WeatherService | ForecastOnlyWeather, Depends(get_weather)]
-Layers = Annotated[LayerCatalog, Depends(get_layers)]
+Layers = Annotated[LayerCatalog | LiveRadarLayers, Depends(get_layers)]
 
 
 class GeoJSONResponse(JSONResponse):
@@ -129,10 +132,13 @@ async def warnings(
 
 
 @router.get("/layers")
-def layers(
+async def layers(
     latitude: Latitude, longitude: Longitude, service: Layers, at: At = None
 ) -> models.LayerResponse:
-    return service.layers(WeatherQuery(latitude, longitude, at=at))
+    query = WeatherQuery(latitude, longitude, at=at)
+    if isinstance(service, LiveRadarLayers):
+        return await service.layers(query)
+    return await run_in_threadpool(service.layers, query)
 
 
 @router.get("/satellite-scenes")
@@ -146,6 +152,21 @@ async def satellite_scenes(
         raise ApiError(503, "SATELLITE_UNAVAILABLE", "Satellite catalogue is unavailable") from None
 
 
+def get_sentinel_detail(request: Request) -> SentinelDetail:
+    provider = cast(SentinelDetail | None, request.app.state.sentinel_detail)
+    if provider is None:
+        raise ApiError(
+            503, "SATELLITE_DETAIL_DISABLED", "Sentinel Hub credentials are not configured"
+        )
+    return provider
+
+
+def validate_capture(latitude: float, captured_at: datetime) -> None:
+    now = datetime.now(UTC)
+    if not now - timedelta(days=30) <= captured_at <= now or not -80 <= latitude <= 84:
+        raise ApiError(422, "VALIDATION_ERROR", "Unsupported satellite location or capture time")
+
+
 @router.get(
     "/satellite-detail", response_class=Response, responses={200: {"content": {"image/png": {}}}}
 )
@@ -155,16 +176,43 @@ async def satellite_detail(
     captured_at: Annotated[models.Timestamp, Query(alias="capturedAt")],
     request: Request,
 ) -> Response:
-    provider = cast(SentinelDetail | None, request.app.state.sentinel_detail)
-    if provider is None:
-        raise ApiError(
-            503, "SATELLITE_DETAIL_DISABLED", "Sentinel Hub credentials are not configured"
-        )
-    now = datetime.now(UTC)
-    if not now - timedelta(days=30) <= captured_at <= now or not -80 <= latitude <= 84:
-        raise ApiError(422, "VALIDATION_ERROR", "Unsupported satellite location or capture time")
+    provider = get_sentinel_detail(request)
+    validate_capture(latitude, captured_at)
     try:
         image = await provider.crop(latitude, longitude, captured_at)
     except ProviderError:
         raise ApiError(503, "SATELLITE_UNAVAILABLE", "Detailed imagery unavailable") from None
     return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/satellite-metrics")
+async def satellite_metrics(
+    latitude: Latitude,
+    longitude: Longitude,
+    captured_at: Annotated[models.Timestamp, Query(alias="capturedAt")],
+    request: Request,
+) -> SatelliteAreaMetrics:
+    provider = get_sentinel_detail(request)
+    validate_capture(latitude, captured_at)
+    try:
+        return await provider.metrics(latitude, longitude, captured_at)
+    except ProviderError:
+        raise ApiError(503, "SATELLITE_UNAVAILABLE", "Satellite metrics unavailable") from None
+
+
+@router.get(
+    "/flood-tiles/{layer}/{day}/{z}/{x}/{y}.png",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
+async def observed_flood_tile(
+    layer: FloodLayer, day: date, z: int, x: int, y: int, request: Request
+) -> Response:
+    client = cast(httpx.AsyncClient, request.app.state.flood_client)
+    try:
+        image = await flood_tile(client, layer, day, z, x, y)
+    except ValueError:
+        raise ApiError(422, "VALIDATION_ERROR", "Invalid flood tile or observation date") from None
+    except ProviderError:
+        raise ApiError(503, "FLOOD_IMAGERY_UNAVAILABLE", "Flood imagery is unavailable") from None
+    return Response(image, media_type="image/png")

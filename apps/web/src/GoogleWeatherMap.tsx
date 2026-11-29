@@ -69,11 +69,9 @@ function zoneStyle(feature: google.maps.Data.Feature): google.maps.Data.StyleOpt
   const trip = feature.getProperty("trip");
   if (trip) {
     const color = String(feature.getProperty("color"));
-    return { clickable: false, zIndex: 10, fillColor: color, fillOpacity: 0.3, strokeColor: color,
-      strokeWeight: trip === "route" ? 4 : 2,
-      ...(trip === "route" && { strokeOpacity: 0, icons: [{
-        icon: { path: "M 0,-1 0,1", strokeColor: color, strokeOpacity: 1, scale: 2 }, repeat: "9px",
-      }] }),
+    const active = feature.getProperty("active") === true;
+    return { clickable: false, zIndex: active ? 11 : 10, strokeColor: color,
+      strokeWeight: active ? 5 : 3,
       icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: color, fillOpacity: 1,
         strokeColor: "#fff", strokeWeight: 2, scale: 9 },
     };
@@ -168,8 +166,8 @@ export function GoogleWeatherMap({ apiKey, onUnavailable, ...props }: WeatherMap
   }, [map, props.trip]);
 
   useEffect(() => {
-    if (props.tripDemo) map?.fitBounds({ west: 23.25, south: 41.98, east: 24.83, north: 42.76 }, 50);
-  }, [map, props.tripDemo]);
+    if (props.tripBounds) map?.fitBounds(props.tripBounds, 50);
+  }, [map, props.tripBounds]);
 
   useEffect(() => {
     if (!map || !props.location) return;
@@ -183,13 +181,19 @@ export function GoogleWeatherMap({ apiKey, onUnavailable, ...props }: WeatherMap
   useEffect(() => {
     const frame = props.imagery;
     if (!map || !frame) return;
+    if (frame.maxZoom !== undefined) {
+      map.setOptions({ maxZoom: frame.maxZoom });
+      if ((map.getZoom() ?? 0) > frame.maxZoom) map.setZoom(frame.maxZoom);
+    }
     const tiles = new google.maps.ImageMapType({
       getTileUrl: (tile, zoom) => googleTileUrl(frame, tile, zoom),
       tileSize: new google.maps.Size(256, 256),
+      maxZoom: frame.maxZoom,
       opacity: 0.68,
     });
     map.overlayMapTypes.push(tiles);
     return () => {
+      if (frame.maxZoom !== undefined) map.setOptions({ maxZoom: 16 });
       const index = map.overlayMapTypes.getArray().indexOf(tiles);
       if (index >= 0) map.overlayMapTypes.removeAt(index);
     };

@@ -19,6 +19,7 @@ from stormwatch.api.errors import ApiError, error_response
 from stormwatch.api.v1.admin import router as admin_router
 from stormwatch.api.v1.health import router as health_router
 from stormwatch.api.v1.installations import router as installation_router
+from stormwatch.api.v1.routes import router as routes_router
 from stormwatch.api.v1.weather import router as weather_router
 from stormwatch.config.settings import Settings
 from stormwatch.domain.models import ErrorResponse, Health
@@ -28,11 +29,14 @@ from stormwatch.providers.base import ForecastProvider
 from stormwatch.providers.meteoalarm import MeteoAlarmWarnings
 from stormwatch.providers.open_meteo.adapter import OpenMeteoForecastProvider
 from stormwatch.providers.open_meteo.risk import OpenMeteoRiskProvider
+from stormwatch.providers.radar.adapter import RainViewerRadarProvider
 from stormwatch.providers.sentinel_detail import SentinelDetail
 from stormwatch.providers.sentinel_scenes import SentinelScenes
+from stormwatch.providers.valhalla import Valhalla
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
 from stormwatch.services.forecast_only import ForecastOnlyWeather, RiskProvider, WarningProvider
+from stormwatch.services.live_layers import LiveRadarLayers
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -79,6 +83,13 @@ def create_app(
         app.state.telemetry = runtime.telemetry if runtime else default_telemetry
         async with AsyncExitStack() as resources:
             client = await resources.enter_async_context(httpx.AsyncClient())
+            app.state.flood_client = client
+            official_warnings = MeteoAlarmWarnings(client)
+            app.state.trip_router = (
+                Valhalla(client, config.valhalla_url, official_warnings)
+                if config.valhalla_url
+                else None
+            )
             app.state.sentinel_scenes = SentinelScenes(client)
             app.state.sentinel_detail = (
                 SentinelDetail(client, config.sentinel_client_id, config.sentinel_client_secret)
@@ -90,12 +101,16 @@ def create_app(
                 warnings = warning_provider
                 if config.live_hazard_map:
                     risk = risk or OpenMeteoRiskProvider(client)
-                    warnings = warnings or MeteoAlarmWarnings(client)
+                    warnings = warnings or official_warnings
                 live_weather = ForecastOnlyWeather(
                     forecast_provider or OpenMeteoForecastProvider(client), risk, warnings
                 )
                 app.state.weather = live_weather
                 app.state.layers = live_weather
+            if config.local_radar and layers is None:
+                app.state.layers = LiveRadarLayers(
+                    RainViewerRadarProvider(client, deployment_terms_confirmed=True)
+                )
             if engine is not None:
                 resources.callback(engine.dispose)
             if runtime is not None:
@@ -113,7 +128,9 @@ def create_app(
                 cache = RedisWeatherCache(redis, config.cache_namespace, config.cache_key)
                 if app.state.weather is not None:
                     app.state.weather = CachedWeather(app.state.weather, cache)
-                if app.state.layers is not None:
+                if app.state.layers is not None and not isinstance(
+                    app.state.layers, LiveRadarLayers
+                ):
                     app.state.layers = CachedLayers(app.state.layers, cache)
             yield
 
@@ -184,7 +201,7 @@ def create_app(
             503: {"model": ErrorResponse},
         },
     )
-    for router in (installation_router, admin_router):
+    for router in (installation_router, admin_router, routes_router):
         app.include_router(
             router,
             prefix="/api/v1",

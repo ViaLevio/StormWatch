@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { framesInOrder, getApiLayers, rasterFrame, imageryLayers } from "../src/imagery.ts";
+import { framesInOrder, getApiLayers, isRecentSatelliteCapture, rasterFrame, imageryLayers } from "../src/imagery.ts";
 
 const point = { latitude: 42.6977, longitude: 23.3219 };
 const now = Date.parse("2026-11-28T09:00:00Z");
@@ -34,4 +34,12 @@ test("only supported, unexpired imagery covering the point becomes a tile source
   assert.equal(rasterFrame({ ...frame, crs: "EPSG:4326" }, point, now).status, "unsupported");
   assert.equal(rasterFrame({ ...frame, tileUrlTemplate: "//elsewhere.test/{z}/{x}/{y}" }, point, now).status, "unsupported");
   assert.equal(rasterFrame(frame, { latitude: 50, longitude: 20 }, now).status, "uncovered");
+});
+
+test("local satellite metrics have a 48-hour freshness limit", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  assert.equal(isRecentSatelliteCapture("2026-11-28T12:00:00Z", now), true);
+  assert.equal(isRecentSatelliteCapture("2026-11-27T12:00:00Z", now), false);
+  assert.equal(isRecentSatelliteCapture("2026-11-30T12:00:00Z", now), false);
+  assert.equal(isRecentSatelliteCapture("invalid", now), false);
 });

@@ -230,6 +230,13 @@ class MeteoAlarmWarnings:
             )
         return response(features, partial=snapshot.partial)
 
+    async def route_warnings(self) -> models.WarningResponse:
+        try:
+            snapshot = await self._current_snapshot()
+        except (ProviderError, ElementTree.ParseError, ValueError):
+            return response([], partial=True)
+        return response(list(snapshot.features.values()), partial=snapshot.partial)
+
     async def _current_snapshot(self) -> Snapshot:
         async with self._lock:
             now = self._clock()

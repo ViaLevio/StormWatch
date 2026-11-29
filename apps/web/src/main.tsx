@@ -5,11 +5,13 @@ import {
   MapPin, Radio, Thermometer, TriangleAlert, Wind, X, Zap,
 } from "lucide-react";
 import { apiMode, getWeather } from "./data";
+import { FloodObservations, type FloodView } from "./FloodObservations";
+import type { RasterOverlay } from "./imagery";
 import { HazardIcon, HazardLegend } from "./HazardLegend";
 import { ImageryControls, useImagery } from "./ImageryControls";
 import { SatelliteObservations } from "./SatelliteObservations";
 import { TripPlanner } from "./TripPlanner";
-import { demoDeparture, demoDestination, demoOrigin, tripFeatures } from "./trip";
+import { planTrip, tripBounds, tripFeatures, type TripResult } from "./trip";
 import { WeatherMap } from "./WeatherMap";
 import {
   coversDemo, displayEventTime, displayTime, getDeviceLocation, hazardDisplayType, hazardLevels, hazardTitle, hazardTypes, mapFeatures, SOFIA,
@@ -24,6 +26,7 @@ const weatherSections = [
   ["warnings", "Hazards & warnings"],
   ["imagery", "Radar & satellite"],
   ["observations", "Satellite observations"],
+  ["flood", "Flood observations"],
   ["credits", "Data credits"],
 ] as const;
 
@@ -32,13 +35,33 @@ function Dashboard() {
   const [tripOrigin, setTripOrigin] = useState<Location>();
   const [tripDestination, setTripDestination] = useState<Location>();
   const [tripPicking, setTripPicking] = useState<"origin" | "destination">();
-  const [tripDemo, setTripDemo] = useState(false);
+  const [tripResult, setTripResult] = useState<TripResult>();
+  const [tripError, setTripError] = useState("");
+  const [tripPending, setTripPending] = useState(false);
+  const [routeIndex, setRouteIndex] = useState(0);
+  const tripRequest = useRef<AbortController | undefined>(undefined);
   const [departure, setDeparture] = useState("");
   const tripOpen = openSection === "trip";
-  const tripOverlay = useMemo(() => tripOpen ? tripFeatures(tripOrigin, tripDestination, tripDemo) : undefined,
-    [tripDestination, tripOrigin, tripDemo, tripOpen]);
+  const tripOverlay = useMemo(() => tripOpen ? tripFeatures(tripOrigin, tripDestination, tripResult?.routes, routeIndex) : undefined,
+    [tripDestination, tripOrigin, tripResult, routeIndex, tripOpen]);
+  const routeBounds = useMemo(() => tripOpen && tripResult ? tripBounds(tripResult.routes) : undefined, [tripOpen, tripResult]);
   const [location, setLocation] = useState<Location | null>(null);
   const imagery = useImagery(location);
+  const today = new Date().toISOString().slice(0, 10);
+  const [floodDay, setFloodDay] = useState(today);
+  const [floodView, setFloodView] = useState<FloodView>("extent");
+  const floodOverlay = useMemo<RasterOverlay | undefined>(() => {
+    if (openSection !== "flood" || !location || floodView === "off"
+        || !floodDay || floodDay < "2021-11-07" || floodDay > today) return undefined;
+    const { latitude, longitude } = location;
+    return {
+      url: `/api/v1/weather/flood-tiles/${floodView}/${floodDay}/{z}/{x}/{y}.png`,
+      bounds: [Math.max(-180, longitude - 0.6), Math.max(-90, latitude - 0.45),
+        Math.min(180, longitude + 0.6), Math.min(90, latitude + 0.45)],
+      attribution: "Copernicus EMS Global Flood Monitoring",
+      maxZoom: 13,
+    };
+  }, [openSection, location, floodView, floodDay, today]);
   const [weather, setWeather] = useState<Awaited<ReturnType<typeof getWeather>>>();
   const [radius, setRadius] = useState(25);
   const [appliedRadius, setAppliedRadius] = useState(25);
@@ -67,10 +90,37 @@ function Dashboard() {
     setSelected(undefined);
   }, []);
 
+  function resetTripResult() {
+    tripRequest.current?.abort();
+    setTripResult(undefined);
+    setTripError("");
+    setTripPending(false);
+    setRouteIndex(0);
+  }
+
+  async function findTrip() {
+    if (!tripOrigin || !tripDestination) return;
+    resetTripResult();
+    const controller = new AbortController();
+    tripRequest.current = controller;
+    setTripPending(true);
+    try {
+      const result = await planTrip(tripOrigin, tripDestination, departure, controller.signal);
+      if (!controller.signal.aborted) {
+        setTripResult(result);
+        setRouteIndex(result.suggestedIndex ?? 0);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setTripError(error instanceof Error ? error.message : "Routing unavailable.");
+    } finally {
+      if (!controller.signal.aborted) setTripPending(false);
+    }
+  }
+
   function setTripEndpoint(endpoint: "origin" | "destination", point: Location) {
     if (endpoint === "origin") setTripOrigin(point);
     else setTripDestination(point);
-    setTripDemo(false);
+    resetTripResult();
     setTripPicking(undefined);
   }
 
@@ -170,8 +220,8 @@ function Dashboard() {
 
     <main className="dashboard">
       <section className="map-panel" aria-label="Weather map">
-        <WeatherMap location={location} features={features} visibleIds={visibleIds} imagery={imagery.overlay}
-          trip={tripOverlay} tripDemo={tripOpen && tripDemo}
+        <WeatherMap location={location} features={features} visibleIds={visibleIds} imagery={openSection === "flood" ? floodOverlay : imagery.overlay}
+          trip={tripOverlay} tripBounds={routeBounds}
           pickingLocation={pickingLocation || Boolean(tripOpen && tripPicking)} onLocation={selectMapPoint} onHazard={(id) => setSelected({ id, onMap: true })} />
         <div className="map-toolbar">
           <div className="location-caption">
@@ -205,7 +255,7 @@ function Dashboard() {
 
       <aside className="weather-sidebar" aria-label="Weather details">
         <div className="weather-section-picker" role="group" aria-label="Weather sections">
-          {weatherSections.filter(([id]) => id !== "observations" || apiMode).map(([id, label]) => (
+          {weatherSections.filter(([id]) => apiMode || (id !== "observations" && id !== "flood")).map(([id, label]) => (
             <button key={id} type="button" aria-controls={`weather-section-${id}`}
               aria-expanded={openSection === id}
               onClick={() => {
@@ -221,18 +271,14 @@ function Dashboard() {
               setPickingLocation(false);
               setSelected(undefined);
               setTripPicking((current) => current === endpoint ? undefined : endpoint);
-            }} setEndpoint={setTripEndpoint} demo={tripDemo} departure={departure}
-            setDeparture={setDeparture} loadDemo={() => {
-              setTripOrigin(demoOrigin);
-              setTripDestination(demoDestination);
-              setDeparture(demoDeparture);
-              setTripDemo(true);
-              setTripPicking(undefined);
-            }} clear={() => {
+            }} setEndpoint={setTripEndpoint} departure={departure}
+            setDeparture={(value) => { resetTripResult(); setDeparture(value); }}
+            plan={findTrip} result={tripResult} pending={tripPending} error={tripError}
+            routeIndex={routeIndex} selectRoute={setRouteIndex} clear={() => {
               setTripOrigin(undefined);
               setTripDestination(undefined);
               setTripPicking(undefined);
-              setTripDemo(false);
+              resetTripResult();
               setDeparture("");
             }} />}
         </div>
@@ -309,13 +355,20 @@ function Dashboard() {
         {apiMode && <div id="weather-section-observations" hidden={openSection !== "observations"}>
           {openSection === "observations" && <SatelliteObservations location={location} />}
         </div>}
+        {apiMode && <div id="weather-section-flood" hidden={openSection !== "flood"}>
+          {openSection === "flood" && <FloodObservations day={floodDay} today={today}
+            onDay={setFloodDay} view={floodView} onView={setFloodView} hasLocation={!!location} />}
+        </div>}
         <section className="sidebar-section" id="weather-section-credits" hidden={openSection !== "credits"}>
           <h2>Data credits</h2>
           <ul className="weather-credits">
+            {imagery.layers.some((layer) => layer.frames.some((frame) => frame.source.provider === "RainViewer")) &&
+              <li>Radar data by <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a></li>}
+            {!!tripResult?.routes.length && <li>Routes by Valhalla · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></li>}
             {apiMode && <li>Weather forecasts and model data © <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></li>}
             {observation && <li>{observation.source.attribution}</li>}
             {weather?.warnings.features.some(({ properties }) => properties.source.provider === "MeteoAlarm")
-              && <li>Official warnings © <a href="https://meteoalarm.org/en/" target="_blank" rel="noreferrer">EUMETNET – MeteoAlarm</a></li>}
+              && <li>Official warnings © <a href="https://meteoalarm.org/en/" target="_blank" rel="noreferrer">EUMETNET – MeteoAlarm</a> · District boundaries: geoBoundaries, Wikimedia</li>}
             {apiMode && <li>Satellite observations © <a href="https://browser.stac.dataspace.copernicus.eu/" target="_blank" rel="noreferrer">Copernicus Sentinel</a></li>}
             {!apiMode && !observation && <li>StormWatch sample data</li>}
           </ul>
@@ -327,7 +380,6 @@ function Dashboard() {
 }
 
 function EventDetails({ event, onClose }: { event: Hazard; onClose: () => void }) {
-  const warningUrl = warningSourceLink(event);
   const title = hazardTypes[hazardDisplayType(event)];
   return <article className="event-details" aria-label={title}>
     <div className="section-title"><h3>{title}</h3><button className="icon-button" aria-label="Close event details" onClick={onClose}><X size={17}/></button></div>
@@ -338,26 +390,11 @@ function EventDetails({ event, onClose }: { event: Hazard; onClose: () => void }
       {event.origin === "OFFICIAL" && event.issuedAt && <div><dt>Issued</dt><dd>{displayEventTime(event.issuedAt)}</dd></div>}
       <div><dt>Starts</dt><dd>{displayEventTime(event.startsAt)}</dd></div>
       {event.endsAt && <div><dt>Ends</dt><dd>{displayEventTime(event.endsAt)}</dd></div>}
-      {event.issuer && <div><dt>Issuer</dt><dd>{event.issuer}</dd></div>}
       {event.authoritySeverity && <div><dt>Authority level</dt><dd>{event.authoritySeverity}</dd></div>}
-      <div><dt>Source</dt><dd>{warningUrl
-        ? <a href={warningUrl} target="_blank" rel="noreferrer">{event.source.attribution}</a>
-        : event.source.attribution}</dd></div>
+      {event.origin !== "OFFICIAL" && <div><dt>Source</dt><dd>{event.source.attribution}</dd></div>}
     </dl>
     {event.description && <p>{event.description}</p>}
   </article>;
-}
-
-function warningSourceLink(event: Hazard): string | undefined {
-  if (event.origin !== "OFFICIAL" || event.source.provider !== "MeteoAlarm") return;
-  const fallback = "https://meteoalarm.org/en/";
-  try {
-    const url = new URL(event.source.sourceUrl ?? fallback);
-    if (url.protocol === "https:" && (url.hostname === "meteoalarm.org" || url.hostname.endsWith(".meteoalarm.org"))) return url.href;
-  } catch {
-    return fallback;
-  }
-  return fallback;
 }
 
 const root = document.getElementById("root");

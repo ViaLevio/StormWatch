@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isRecentSatelliteCapture, satelliteMetricsMaxAgeMs } from "./imagery";
 import { Satellite } from "lucide-react";
 import type { Location } from "./weather";
 
@@ -7,6 +8,12 @@ interface Scene {
   capturedAt: string;
   sceneCloudCover: number | null;
   thumbnailUrl: string | null;
+}
+
+interface AreaMetrics {
+  cloudCoverPercent: number | null;
+  snowCoverPercent: number | null;
+  usableCoveragePercent: number;
 }
 
 interface Observations {
@@ -27,16 +34,26 @@ function ScenePreview({ title, scene, location }: { title: string; scene: Scene;
   const [zoom, setZoom] = useState(100);
   const [imageReady, setImageReady] = useState(false);
   const [detailRequested, setDetailRequested] = useState(false);
+  const [metrics, setMetrics] = useState<AreaMetrics | null>();
   const [detail, setDetail] = useState<{ url?: string; error?: string }>();
+  const [now, setNow] = useState(Date.now);
+  const recent = isRecentSatelliteCapture(scene.capturedAt, now);
+  const query = new URLSearchParams({
+    latitude: String(location.latitude),
+    longitude: String(location.longitude),
+    capturedAt: scene.capturedAt,
+  }).toString();
+
+  useEffect(() => {
+    const delay = Date.parse(scene.capturedAt) + satelliteMetricsMaxAgeMs - Date.now();
+    if (!(delay > 0)) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [scene.capturedAt]);
 
   useEffect(() => {
     if (!detailRequested) return;
     const controller = new AbortController();
-    const query = new URLSearchParams({
-      latitude: String(location.latitude),
-      longitude: String(location.longitude),
-      capturedAt: scene.capturedAt,
-    });
     let objectUrl: string | undefined;
 
     async function load() {
@@ -66,7 +83,24 @@ function ScenePreview({ title, scene, location }: { title: string; scene: Scene;
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [detailRequested, location, scene.capturedAt]);
+  }, [detailRequested, query]);
+
+  useEffect(() => {
+    if (!detailRequested || !recent) return;
+    const controller = new AbortController();
+    fetch(`/api/v1/weather/satellite-metrics?${query}`, { signal: controller.signal })
+      .then(async (response): Promise<AreaMetrics> => {
+        if (!response.ok) throw new Error("Satellite metrics unavailable");
+        return response.json();
+      })
+      .then((result) => {
+        if (!controller.signal.aborted) setMetrics(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setMetrics(null);
+      });
+    return () => controller.abort();
+  }, [detailRequested, query, recent]);
   return <figure className="satellite-scene">
     {scene.thumbnailUrl && !imageFailed ? <>
       <div className="satellite-viewport" role="region" aria-label={`${title} image`}
@@ -87,11 +121,14 @@ function ScenePreview({ title, scene, location }: { title: string; scene: Scene;
     <figcaption>
       <strong>{title}</strong>
       <time dateTime={scene.capturedAt}>{captureTime.format(new Date(scene.capturedAt))} UTC</time>
-      <span>Scene cloud cover {scene.sceneCloudCover === null ? "unavailable" : `${scene.sceneCloudCover}%`}</span>
+      {recent
+        ? <span>Scene cloud cover {scene.sceneCloudCover === null ? "unavailable" : `${scene.sceneCloudCover}%`}</span>
+        : <span>Archived capture · more than 48 hours old</span>}
     </figcaption>
     <div className="satellite-zoom">
       <button type="button" aria-expanded={detailRequested} onClick={() => {
         setDetail(undefined);
+        setMetrics(undefined);
         setDetailRequested(!detailRequested);
       }}>{detailRequested ? "Hide detailed image" : "View detailed image"}</button>
     </div>
@@ -100,6 +137,19 @@ function ScenePreview({ title, scene, location }: { title: string; scene: Scene;
     {detailRequested && detail?.url && <div className="satellite-viewport">
       <img src={detail.url} width="512" height="512" style={{ width: "100%" }}
         alt="Detailed Sentinel-2 true-color image around the selected point" />
+    </div>}
+    {detailRequested && recent && <div className="satellite-metrics">
+      <strong>Local observations · about 5 km across</strong>
+      {metrics === undefined && <p className="empty" role="status">Measuring local snow and clouds…</p>}
+      {metrics === null && <p className="empty" role="status">Local snow and cloud measurements unavailable.</p>}
+      {metrics && <>
+        <dl>
+          <div><dt>Cloud cover</dt><dd>{metrics.cloudCoverPercent === null ? "Unavailable" : `${metrics.cloudCoverPercent}%`}</dd></div>
+          <div><dt>Snow or ice cover</dt><dd>{metrics.snowCoverPercent === null ? "Insufficient coverage" : `${metrics.snowCoverPercent}%`}</dd></div>
+          <div><dt>Usable area for snow estimate</dt><dd>{metrics.usableCoveragePercent}%</dd></div>
+        </dl>
+        <p className="imagery-source">Cloud cover uses observed pixels. Snow or ice cover uses clear, classifiable pixels.</p>
+      </>}
     </div>}
   </figure>;
 }

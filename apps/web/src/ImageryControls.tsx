@@ -40,9 +40,14 @@ export function useImagery(location: Location | null) {
   const raster = selected && location ? rasterFrame(selected.frame, location, now) : undefined;
   const rasterUrl = raster?.status === "ready" ? raster.url : undefined;
   const rasterBounds = raster?.status === "ready" ? raster.bounds : undefined;
+  const isRainViewer = selected?.frame.source.provider === "RainViewer";
   const overlay = useMemo<RasterOverlay | undefined>(
-    () => rasterUrl && rasterBounds ? { url: rasterUrl, bounds: rasterBounds, attribution } : undefined,
-    [rasterUrl, rasterBounds, attribution],
+    () => rasterUrl && rasterBounds ? {
+      url: rasterUrl, bounds: rasterBounds,
+      attribution: isRainViewer ? "RainViewer" : attribution,
+      maxZoom: isRainViewer ? 7 : undefined,
+    } : undefined,
+    [rasterUrl, rasterBounds, attribution, isRainViewer],
   );
 
   const expiresAt = selected?.frame.expiresAt;
@@ -89,7 +94,11 @@ export function ImageryControls({ imagery }: { imagery: ReturnType<typeof useIma
           {layers.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
       </label>
-      {catalog?.partial && <p className="empty" role="status">Some imagery sources are unavailable.</p>}
+      {catalog?.partial && <p className="empty" role="status">
+        {catalog.unavailableSources?.includes("weather satellite")
+          ? "Weather satellite tiles are unavailable for this map."
+          : "Some imagery sources are unavailable."}
+      </p>}
       {layer && !selected && <p className="empty">No dated frames are available for this layer.</p>}
       {selected && <>
         <div className="imagery-frame-meta">
@@ -105,7 +114,7 @@ export function ImageryControls({ imagery }: { imagery: ReturnType<typeof useIma
           <button type="button" aria-label="Next frame" disabled={index >= frames.length - 1}
             onClick={() => imagery.selectFrame(index + 1)}><ChevronRight size={17} /></button>
         </div>}
-        <p className="imagery-source">{attribution}</p>
+        {selected.frame.source.provider !== "RainViewer" && <p className="imagery-source">{attribution}</p>}
         {unavailable && <p className="empty" role="status">{availability[raster.status]}</p>}
       </>}
     </>}

@@ -164,3 +164,8 @@ button, p, h1, h2, h3 { margin: 0; }
 .trip-endpoint button, .trip-actions button, .imagery-picker input { padding: 5px; border: 1px solid var(--border); border-radius: 6px; color: inherit; background: #182638; font: inherit; }
 .trip-endpoint button[aria-pressed="true"] { border-color: var(--mint); }
 .trip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+.satellite-metrics { padding-top: 8px; border-top: 1px solid var(--border); font-size: .875rem; }
+.satellite-metrics dl { margin: 8px 0; }
+.satellite-metrics dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.satellite-metrics dd { margin: 0; text-align: right; }

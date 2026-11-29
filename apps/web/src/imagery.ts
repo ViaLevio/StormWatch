@@ -27,6 +27,7 @@ export interface LayerCatalog {
   layers: ImageryLayer[];
   stale: boolean;
   partial: boolean;
+  unavailableSources?: string[];
 }
 
 export type RasterFrame =
@@ -34,6 +35,7 @@ export type RasterFrame =
   | { status: "placeholder" | "expired" | "unsupported" | "uncovered" };
 
 export interface RasterOverlay {
+  maxZoom?: number;
   url: string;
   bounds: Bounds;
   attribution: string;
@@ -107,4 +109,11 @@ export function frameTime(time: number): string {
     timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(time);
   return `${label} UTC`;
+}
+
+export const satelliteMetricsMaxAgeMs = 48 * 60 * 60 * 1000;
+
+export function isRecentSatelliteCapture(capturedAt: string, now: number): boolean {
+  const age = now - Date.parse(capturedAt);
+  return age >= 0 && age < satelliteMetricsMaxAgeMs;
 }

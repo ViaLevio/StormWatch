@@ -384,6 +384,45 @@
         "title": "LayerResponse",
         "type": "object"
       },
+      "Line": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinates": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 20000,
+            "minItems": 2,
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "LineString",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "Line",
+        "type": "object"
+      },
       "LocationUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -939,6 +978,133 @@
         "title": "RegisteredDevice",
         "type": "object"
       },
+      "RoutePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "RoutePoint",
+        "type": "object"
+      },
+      "RouteResult": {
+        "additionalProperties": false,
+        "properties": {
+          "arrivalAt": {
+            "format": "date-time",
+            "title": "Arrivalat",
+            "type": "string"
+          },
+          "distance": {
+            "exclusiveMinimum": 0,
+            "maximum": 5000000,
+            "title": "Distance",
+            "type": "number"
+          },
+          "duration": {
+            "exclusiveMinimum": 0,
+            "maximum": 604800,
+            "title": "Duration",
+            "type": "number"
+          },
+          "encounterAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Encounterat"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Line"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Warning"
+          },
+          "weather": {
+            "enum": [
+              "severe",
+              "no-severe-found",
+              "unknown"
+            ],
+            "title": "Weather",
+            "type": "string"
+          }
+        },
+        "required": [
+          "distance",
+          "duration",
+          "geometry",
+          "arrivalAt",
+          "weather"
+        ],
+        "title": "RouteResult",
+        "type": "object"
+      },
+      "SatelliteAreaMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "cloudCoverPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cloudcoverpercent"
+          },
+          "snowCoverPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snowcoverpercent"
+          },
+          "usableCoveragePercent": {
+            "default": 0,
+            "title": "Usablecoveragepercent",
+            "type": "number"
+          }
+        },
+        "title": "SatelliteAreaMetrics",
+        "type": "object"
+      },
       "SentinelObservations": {
         "additionalProperties": false,
         "properties": {
@@ -1157,6 +1323,65 @@
           "hazards"
         ],
         "title": "SummaryResponse",
+        "type": "object"
+      },
+      "TripRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "departureAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departureat"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/RoutePoint"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RoutePoint"
+          }
+        },
+        "required": [
+          "origin",
+          "destination"
+        ],
+        "title": "TripRequest",
+        "type": "object"
+      },
+      "TripResult": {
+        "additionalProperties": false,
+        "properties": {
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteResult"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "suggestedIndex": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Suggestedindex"
+          }
+        },
+        "required": [
+          "routes"
+        ],
+        "title": "TripResult",
         "type": "object"
       },
       "WarningFeature": {
@@ -2220,6 +2445,53 @@
         ]
       }
     },
+    "/api/v1/routes/plan": {
+      "post": {
+        "operationId": "planTrip",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResult"
+                }
+              }
+            },
+            "description": "Candidate routes and warning comparison"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/weather/current": {
       "get": {
         "operationId": "current",
@@ -2303,6 +2575,94 @@
               }
             },
             "description": "Rate limit exceeded"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/weather/flood-tiles/{layer}/{day}/{z}/{x}/{y}.png": {
+      "get": {
+        "operationId": "observedFloodTile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "layer",
+            "required": true,
+            "schema": {
+              "enum": [
+                "extent",
+                "footprint"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "z",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Dated Copernicus Global Flood Monitoring PNG tile"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
           },
           "503": {
             "content": {
@@ -2999,6 +3359,94 @@
               }
             },
             "description": "Invalid input"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/weather/satellite-metrics": {
+      "get": {
+        "operationId": "satelliteMetrics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "latitude",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "longitude",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "capturedAt",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SatelliteAreaMetrics"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
           },
           "503": {
             "content": {
