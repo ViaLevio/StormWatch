@@ -4,7 +4,7 @@ import argparse
 import json
 import math
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -14,6 +14,7 @@ WMS = "https://view.eumetsat.int/geoserver/wms"
 LAYER = "mtg_fd:rgb_geocolour"
 BULGARIA = (22, 41, 29, 45)
 EDR = "https://api.meteoalarm.org/edr/v1"
+ROAD_INCIDENTS = "https://datasheet.api.bg/files"
 
 
 def json_response(client, url, **kwargs):
@@ -177,11 +178,41 @@ def radar(client, _output):
     }
 
 
+def parse_datex(content):
+    """Parse DATEX II XML. The NAP serves UTF-8 bytes that declare UTF-16, so fall back to UTF-8."""
+    try:
+        return ElementTree.fromstring(content)
+    except ElementTree.ParseError:
+        return ElementTree.fromstring(content.decode("utf-8"))
+
+
+def road_incidents(client, _output):
+    """Check the Bulgarian National Access Point accident feed without storing it."""
+    today = datetime.now(UTC).date()
+    for days_back in (0, 1):
+        stamp = (today - timedelta(days=days_back)).strftime("%Y%m%d")
+        name = f"{stamp}_danger_d01.xml"
+        response = client.get(f"{ROAD_INCIDENTS}/{name}")
+        if response.status_code == 404:
+            continue
+        response.raise_for_status()
+        root = parse_datex(response.content)
+        return {
+            "file": name,
+            "contentType": response.headers.get("content-type"),
+            "bytes": len(response.content),
+            "rootElement": root.tag.rsplit("}", 1)[-1],
+            "situationRecords": len(root.findall(".//{*}situationRecord")),
+        }
+    return {"error": "NotFound", "checkedDays": 2}
+
+
 PROBES = {
     "eumetsat": satellite,
     "open-meteo": forecast,
     "meteoalarm": warnings,
     "radar": radar,
+    "road-incidents": road_incidents,
 }
 
 
