@@ -1,6 +1,23 @@
 import type { FeatureCollection, Position } from "geojson";
 import type { Location } from "./weather";
 
+export interface CrashHotspot {
+  position: Position;
+  accidents: number;
+  fatalities: number;
+  injuries: number;
+  latestAt: string;
+}
+
+export interface CrashHistory {
+  periodStart: string;
+  periodEnd: string;
+  corridorMeters: number;
+  cellMeters: number;
+  minimumAccidents: number;
+  source: { provider: string; attribution: string; sourceUrl?: string | null; licenseId?: string | null };
+}
+
 export interface CandidateRoute {
   distance: number;
   duration: number;
@@ -9,11 +26,36 @@ export interface CandidateRoute {
   weather: "severe" | "no-severe-found" | "unknown";
   warning?: string | null;
   encounterAt?: string | null;
+  /** Absent or null means the crash history is unknown. An empty list means none were found. */
+  crashHotspots?: CrashHotspot[] | null;
 }
 
 export interface TripResult {
   routes: CandidateRoute[];
   suggestedIndex: number | null;
+  crashHistory?: CrashHistory | null;
+}
+
+const monthYear = new Intl.DateTimeFormat("en", { month: "short", year: "numeric" });
+
+function count(value: number, singular: string, plural = `${singular}s`) {
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+/**
+ * One line about the historical crashes on a route. Unknown history is never reported as
+ * "no crashes", because an unloaded or stale feed must not read as safe.
+ */
+export function crashSummary(route: CandidateRoute, history?: CrashHistory | null): string {
+  const hotspots = route.crashHotspots;
+  if (!history || !hotspots) return "Crash history is not available for this route.";
+  const since = monthYear.format(new Date(history.periodStart));
+  if (!hotspots.length) return `No crash concentrations found on this route since ${since}.`;
+  const crashes = hotspots.reduce((total, spot) => total + spot.accidents, 0);
+  const fatalities = hotspots.reduce((total, spot) => total + spot.fatalities, 0);
+  const injuries = hotspots.reduce((total, spot) => total + spot.injuries, 0);
+  return `${count(hotspots.length, "crash concentration")} since ${since}: ${count(crashes, "crash", "crashes")}, `
+    + `${count(fatalities, "death")}, ${count(injuries, "injury", "injuries")}.`;
 }
 
 export async function planTrip(origin: Location, destination: Location, departure: string, signal: AbortSignal): Promise<TripResult> {
@@ -55,6 +97,11 @@ export function tripFeatures(origin?: Location, destination?: Location, routes: 
     geometry: route.geometry,
   }));
   features.sort((a, b) => Number(Boolean(a.properties?.active)) - Number(Boolean(b.properties?.active)));
+  for (const spot of routes[selected]?.crashHotspots ?? []) {
+    features.push({ type: "Feature", properties: { trip: "hotspot", accidents: spot.accidents,
+      color: spot.fatalities > 0 ? "#d6334a" : "#f0a030" },
+    geometry: { type: "Point", coordinates: spot.position } });
+  }
   for (const [point, color] of [[origin, "#2878de"], [destination, "#8b43c6"]] as const) {
     if (point) features.push({ type: "Feature", properties: { trip: "pin", color },
       geometry: { type: "Point", coordinates: [point.longitude, point.latitude] } });

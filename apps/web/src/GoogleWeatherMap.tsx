@@ -70,7 +70,12 @@ function zoneStyle(feature: google.maps.Data.Feature): google.maps.Data.StyleOpt
   if (trip) {
     const color = String(feature.getProperty("color"));
     const active = feature.getProperty("active") === true;
-    return { clickable: false, zIndex: active ? 11 : 10, strokeColor: color,
+    if (trip === "hotspot") {
+      const accidents = Number(feature.getProperty("accidents") ?? 5);
+      return { clickable: false, zIndex: 12, icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: color,
+        fillOpacity: 0.85, strokeColor: "#fff", strokeWeight: 2, scale: Math.min(14, 6 + (accidents - 5) * 8 / 45) } };
+    }
+    return { clickable: false, zIndex: trip === "pin" ? 13 : active ? 11 : 10, strokeColor: color,
       strokeWeight: active ? 5 : 3,
       icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: color, fillOpacity: 1,
         strokeColor: "#fff", strokeWeight: 2, scale: 9 },

@@ -1,5 +1,5 @@
 import type { Location } from "./weather";
-import type { TripResult } from "./trip";
+import { crashSummary, type TripResult } from "./trip";
 
 interface Props {
   origin?: Location;
@@ -68,11 +68,17 @@ export function TripPlanner(props: Props) {
             ? `Severe warning: ${route.warning ?? "weather hazard"} around ${time.format(new Date(route.encounterAt ?? route.arrivalAt))}.`
             : route.weather === "unknown" ? "Official warning coverage is incomplete."
               : "No severe official warning found at sampled points."}</span>
+          <span>{crashSummary(route, props.result?.crashHistory)}</span>
           {props.result?.suggestedIndex === index && <strong>Suggested alternative</strong>}
         </li>)}
       </ul>
       {routes[0]?.weather === "severe" && props.result?.suggestedIndex == null &&
         <p className="empty">No lower-exposure alternative could be confirmed.</p>}
+      {props.result?.crashHistory && <p className="empty">
+        Crash concentrations are places where past crashes were recorded close together. They are
+        history, not a forecast, and not a risk rate. Crashes without a recorded position are not counted.
+        Markers on the map show the selected route.
+      </p>}
     </>}
   </section>;
 }

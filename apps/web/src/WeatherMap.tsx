@@ -106,6 +106,11 @@ function OpenWeatherMap(props: WeatherMapProps & { googleUnavailable: boolean })
         filter: ["==", ["get", "trip"], "route"],
         paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "active"], true], 5, 3] },
       });
+      instance.addLayer({ id: "trip-hotspots", type: "circle", source: "trip",
+        filter: ["==", ["get", "trip"], "hotspot"],
+        paint: { "circle-color": ["get", "color"], "circle-opacity": 0.85, "circle-stroke-width": 2, "circle-stroke-color": "#fff",
+          "circle-radius": ["interpolate", ["linear"], ["get", "accidents"], 5, 6, 50, 14] },
+      });
       instance.addLayer({ id: "trip-pins", type: "circle", source: "trip",
         filter: ["==", ["get", "trip"], "pin"],
         paint: { "circle-color": ["get", "color"], "circle-radius": 9, "circle-stroke-width": 2, "circle-stroke-color": "#fff" },
