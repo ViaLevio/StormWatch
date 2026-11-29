@@ -154,9 +154,9 @@ implementation and acceptance criteria.
 - [x] **Phase 0 iOS scaffold.** Add the SwiftUI entry point, XcodeGen configuration, and CI build.
 - [x] **B1 · App foundation.** Build feature navigation, view models, typed weather decoding, mock and staging clients, and their tests.
 - [x] **B2 · MapLibre and geolocation.** Add the native map, location permission flow, manual location selection, radius controls, and saved map preferences.
-- [ ] **B3 · Weather layers and time controls.** Render hazard and warning geometry, radar and satellite frames, attribution, and freshness states.
-- [ ] **B4 · Weather dashboard and settings.** Add conditions, forecasts, hazard details, saved locations, alert preferences, and accessibility.
-- [ ] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
+- [x] **B3 · Weather layers and time controls.** Render hazard and warning geometry, radar and satellite frames, attribution, and freshness states.
+- [x] **B4 · Weather dashboard and settings.** Add conditions, forecasts, hazard details, saved locations, alert preferences, and accessibility.
+- [x] **B5 · Staging integration and delivery.** Verify the live API, imagery, degraded states, and simulator and device behavior.
 
 ### Agent 3 · Weather intelligence
 
