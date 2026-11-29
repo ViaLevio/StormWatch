@@ -26,6 +26,7 @@ from stormwatch.domain.models import ErrorResponse, Health
 from stormwatch.persistence.database import make_engine
 from stormwatch.persistence.models import Device
 from stormwatch.providers.base import ForecastProvider
+from stormwatch.providers.eumetsat.adapter import EumetsatSatelliteProvider
 from stormwatch.providers.meteoalarm import MeteoAlarmWarnings
 from stormwatch.providers.open_meteo.adapter import OpenMeteoForecastProvider
 from stormwatch.providers.open_meteo.risk import OpenMeteoRiskProvider
@@ -36,7 +37,7 @@ from stormwatch.providers.valhalla import Valhalla
 from stormwatch.runtime.cache import CachedLayers, CachedWeather, RedisWeatherCache
 from stormwatch.runtime.telemetry import RuntimeTelemetry, TelemetryRuntime
 from stormwatch.services.forecast_only import ForecastOnlyWeather, RiskProvider, WarningProvider
-from stormwatch.services.live_layers import LiveRadarLayers
+from stormwatch.services.live_layers import LiveImageryLayers
 from stormwatch.services.weather import (
     FixtureLayerCatalog,
     FixtureWeatherService,
@@ -107,10 +108,23 @@ def create_app(
                 )
                 app.state.weather = live_weather
                 app.state.layers = live_weather
-            if config.local_radar and layers is None:
-                app.state.layers = LiveRadarLayers(
-                    RainViewerRadarProvider(client, deployment_terms_confirmed=True)
+            satellite = (
+                EumetsatSatelliteProvider(
+                    client,
+                    deployment_terms_confirmed=True,
+                    tile_url_template="/api/v1/weather/geocolour/{frame}/{z}/{x}/{y}.png",
                 )
+                if config.live_geocolour
+                else None
+            )
+            app.state.geocolour = satellite
+            if (config.local_radar or satellite is not None) and layers is None:
+                radar = (
+                    RainViewerRadarProvider(client, deployment_terms_confirmed=True)
+                    if config.local_radar
+                    else None
+                )
+                app.state.layers = LiveImageryLayers(radar=radar, satellite=satellite)
             if engine is not None:
                 resources.callback(engine.dispose)
             if runtime is not None:
@@ -129,7 +143,7 @@ def create_app(
                 if app.state.weather is not None:
                     app.state.weather = CachedWeather(app.state.weather, cache)
                 if app.state.layers is not None and not isinstance(
-                    app.state.layers, LiveRadarLayers
+                    app.state.layers, LiveImageryLayers
                 ):
                     app.state.layers = CachedLayers(app.state.layers, cache)
             yield

@@ -251,6 +251,28 @@ def openapi() -> dict:
             },
         }
     }
+    paths["/api/v1/weather/geocolour/{frame}/{z}/{x}/{y}.png"] = {
+        "get": {
+            "operationId": "geocolourTile",
+            "parameters": [
+                parameter("frame", {"type": "string"}, True, "path"),
+                *[
+                    parameter(axis, {"type": "integer", "minimum": 0}, True, "path")
+                    for axis in ("z", "x", "y")
+                ],
+            ],
+            "responses": {
+                "200": {
+                    "description": "Timestamped EUMETSAT GeoColour PNG tile",
+                    "content": {
+                        "image/png": {"schema": {"type": "string", "format": "binary"}}
+                    },
+                },
+                "422": errors["422"],
+                "503": errors["503"],
+            },
+        }
+    }
     paths["/api/v1/weather/flood-tiles/{layer}/{day}/{z}/{x}/{y}.png"] = {
         "get": {
             "operationId": "observedFloodTile",

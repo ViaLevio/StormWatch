@@ -52,3 +52,7 @@ class Settings:
     local_radar: bool = field(
         default_factory=lambda: os.environ.get("STORMWATCH_LOCAL_RADAR") == "1"
     )
+
+    live_geocolour: bool = field(
+        default_factory=lambda: os.environ.get("STORMWATCH_LIVE_GEOCOLOUR") == "1"
+    )

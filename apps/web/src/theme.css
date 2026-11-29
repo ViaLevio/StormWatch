@@ -169,3 +169,17 @@ button, p, h1, h2, h3 { margin: 0; }
 .satellite-metrics dl { margin: 8px 0; }
 .satellite-metrics dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
 .satellite-metrics dd { margin: 0; text-align: right; }
+
+.location-caption button { margin-left: auto; white-space: nowrap; }
+.location-editor { width: min(440px, calc(100% - 28px)); max-height: 85dvh; padding: 16px; color: #eff3f8; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.location-editor::backdrop { background: #091019a8; }
+.location-editor form { margin: 12px 0; }
+.location-editor label { display: block; margin-bottom: 5px; font-size: .9rem; }
+.location-editor-input { display: flex; gap: 6px; }
+.location-editor input { flex: 1; min-width: 0; }
+.location-editor input, .location-editor button { padding: 7px; color: inherit; background: #182638; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.location-results { display: grid; gap: 4px; padding: 0; list-style: none; }
+.location-results button { width: 100%; text-align: left; }
+.location-results small { display: block; color: var(--muted); }
+.location-editor > button { margin-top: 10px; }
+.location-editor a { color: var(--mint); }

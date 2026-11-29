@@ -9,11 +9,12 @@ from fastapi.responses import JSONResponse
 from stormwatch.api.errors import ApiError
 from stormwatch.domain import models
 from stormwatch.providers.base import ProviderError
+from stormwatch.providers.eumetsat.adapter import EumetsatSatelliteProvider
 from stormwatch.providers.flood_monitoring import FloodLayer, flood_tile
 from stormwatch.providers.sentinel_detail import SatelliteAreaMetrics, SentinelDetail
 from stormwatch.providers.sentinel_scenes import SentinelObservations, SentinelScenes
 from stormwatch.services.forecast_only import ForecastOnlyWeather
-from stormwatch.services.live_layers import LiveRadarLayers
+from stormwatch.services.live_layers import GEOCOLOUR, LiveImageryLayers
 from stormwatch.services.weather import LayerCatalog, WeatherQuery, WeatherService
 
 router = APIRouter(prefix="/weather", tags=["weather"])
@@ -30,15 +31,15 @@ def get_weather(request: Request) -> WeatherService | ForecastOnlyWeather:
     return service
 
 
-def get_layers(request: Request) -> LayerCatalog | LiveRadarLayers:
-    service = cast(LayerCatalog | LiveRadarLayers | None, request.app.state.layers)
+def get_layers(request: Request) -> LayerCatalog | LiveImageryLayers:
+    service = cast(LayerCatalog | LiveImageryLayers | None, request.app.state.layers)
     if service is None:
         raise ApiError(503, "LAYERS_UNAVAILABLE", "Weather layers are unavailable")
     return service
 
 
 Weather = Annotated[WeatherService | ForecastOnlyWeather, Depends(get_weather)]
-Layers = Annotated[LayerCatalog | LiveRadarLayers, Depends(get_layers)]
+Layers = Annotated[LayerCatalog | LiveImageryLayers, Depends(get_layers)]
 
 
 class GeoJSONResponse(JSONResponse):
@@ -136,7 +137,7 @@ async def layers(
     latitude: Latitude, longitude: Longitude, service: Layers, at: At = None
 ) -> models.LayerResponse:
     query = WeatherQuery(latitude, longitude, at=at)
-    if isinstance(service, LiveRadarLayers):
+    if isinstance(service, LiveImageryLayers):
         return await service.layers(query)
     return await run_in_threadpool(service.layers, query)
 
@@ -216,3 +217,21 @@ async def observed_flood_tile(
     except ProviderError:
         raise ApiError(503, "FLOOD_IMAGERY_UNAVAILABLE", "Flood imagery is unavailable") from None
     return Response(image, media_type="image/png")
+
+
+@router.get(
+    "/geocolour/{frame}/{z}/{x}/{y}.png",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
+async def geocolour_tile(frame: str, z: int, x: int, y: int, request: Request) -> Response:
+    provider = cast(EumetsatSatelliteProvider | None, request.app.state.geocolour)
+    if provider is None:
+        raise ApiError(503, "SATELLITE_UNAVAILABLE", "Weather satellite imagery is disabled")
+    try:
+        image = await provider.tile(GEOCOLOUR, frame, z, x, y)
+    except ValueError:
+        raise ApiError(422, "VALIDATION_ERROR", "Invalid weather satellite tile") from None
+    except ProviderError:
+        raise ApiError(503, "SATELLITE_UNAVAILABLE", "Weather satellite tile unavailable") from None
+    return Response(image, media_type="image/png", headers={"Cache-Control": "public, max-age=600"})

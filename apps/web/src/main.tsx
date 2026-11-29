@@ -9,6 +9,7 @@ import { FloodObservations, type FloodView } from "./FloodObservations";
 import type { RasterOverlay } from "./imagery";
 import { HazardIcon, HazardLegend } from "./HazardLegend";
 import { ImageryControls, useImagery } from "./ImageryControls";
+import { LocationEditor } from "./LocationEditor";
 import { SatelliteObservations } from "./SatelliteObservations";
 import { TripPlanner } from "./TripPlanner";
 import { planTrip, tripBounds, tripFeatures, type TripResult } from "./trip";
@@ -45,6 +46,7 @@ function Dashboard() {
   const tripOverlay = useMemo(() => tripOpen ? tripFeatures(tripOrigin, tripDestination, tripResult?.routes, routeIndex) : undefined,
     [tripDestination, tripOrigin, tripResult, routeIndex, tripOpen]);
   const routeBounds = useMemo(() => tripOpen && tripResult ? tripBounds(tripResult.routes) : undefined, [tripOpen, tripResult]);
+  const [editingLocation, setEditingLocation] = useState(false);
   const [location, setLocation] = useState<Location | null>(null);
   const imagery = useImagery(location);
   const today = new Date().toISOString().slice(0, 10);
@@ -84,6 +86,7 @@ function Dashboard() {
     setPickingLocation(false);
     setLocationMessage("");
     setLocation(next);
+    setEditingLocation(false);
     setWeather(undefined);
     setLoading(true);
     setFailed(false);
@@ -228,6 +231,7 @@ function Dashboard() {
             <MapPin size={19} />
             <div><strong>{pointLabel}{location?.name === "Sofia" && ", Bulgaria"}</strong>
               <span>{location ? `${location.latitude.toFixed(4)}°, ${location.longitude.toFixed(4)}°` : "Use your device or select a map point"}</span></div>
+            <button type="button" className="text-button" onClick={() => setEditingLocation(true)}>Edit location</button>
           </div>
           <div className="location-actions">
             <button aria-pressed={pickingLocation} onClick={() => {
@@ -376,6 +380,8 @@ function Dashboard() {
         </div>
       </aside>
     </main>
+    {editingLocation && <LocationEditor location={location} onChoose={chooseLocation}
+      onClose={() => setEditingLocation(false)} />}
   </div>;
 }
 

@@ -46,3 +46,12 @@ before deployment. EUMETSAT has different conditions for Core and Recommended
 Data. The test imagery was kept outside the repository.
 [GeoColour product](https://view.eumetsat.int/productviewer/productDetails/mtg_fd%3Argb_geocolour?v=default) ·
 [EUMETSAT data policy](https://www-cdn.eumetsat.int/files/2026-02/44253%20-%20Basic%20Documents.pdf)
+
+## GeoColour map and animation
+
+The [GeoColour catalogue listing](https://user.eumetsat.int/catalogue/EO%3AEUM%3ADAT%3A0913)
+identifies this visualization as free and unrestricted under CC BY 4.0 and
+asks users to credit EUMETSAT and NASA. Set `STORMWATCH_LIVE_GEOCOLOUR=1`
+to enable this specific product in the live imagery catalog. The web panel
+shows up to seven recent observations. It plays them only while the panel
+is open, and tile requests pause when the browser tab is hidden.
