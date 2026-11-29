@@ -383,6 +383,7 @@ function Dashboard() {
             {imagery.layers.some((layer) => layer.frames.some((frame) => frame.source.provider === "RainViewer")) &&
               <li>Radar data by <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a></li>}
             {!!tripResult?.routes.length && <li>Routes by Valhalla · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></li>}
+            {tripResult?.crashHistory && <li>Crash history: {tripResult.crashHistory.source.attribution}</li>}
             {apiMode && <li>Weather forecasts and model data © <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></li>}
             {observation && <li>{observation.source.attribution}</li>}
             {weather?.warnings.features.some(({ properties }) => properties.source.provider === "MeteoAlarm")
