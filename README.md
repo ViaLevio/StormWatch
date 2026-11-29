@@ -216,6 +216,46 @@ a spatial search in fixture mode. Layer URL templates are placeholders. Set
 
 For the end-user browser app, see the [web client setup](apps/web/README.md).
 
+### Trip planner and Sentinel imagery
+
+If the trip planner says “The route provider is not configured,” set
+`STORMWATCH_VALHALLA_URL` on the backend. For light local testing, you can use
+the public Valhalla instance. Run this from the repository root.
+
+```sh
+STORMWATCH_VALHALLA_URL=https://valhalla1.openstreetmap.de \
+  docker compose -f infrastructure/compose.yaml up -d --build --force-recreate backend
+```
+
+`--force-recreate` applies the new environment to the backend container.
+The trip planner uses Valhalla and does not require a Google Routes API key.
+
+Detailed Sentinel Hub imagery and cloud and snow estimates need Copernicus
+Data Space OAuth client credentials. Create the local configuration directory
+and add these settings to `~/.config/stormwatch/sentinel.env`.
+
+```sh
+mkdir -p ~/.config/stormwatch
+```
+
+```dotenv
+STORMWATCH_SENTINEL_CLIENT_ID=your_client_id
+STORMWATCH_SENTINEL_CLIENT_SECRET=your_client_secret
+```
+
+Replace the placeholders with your own credentials and keep the file outside
+Git. Restrict access to the file and pass it to Compose to enable both features.
+
+```sh
+chmod 600 ~/.config/stormwatch/sentinel.env
+STORMWATCH_VALHALLA_URL=https://valhalla1.openstreetmap.de \
+  docker compose --env-file "$HOME/.config/stormwatch/sentinel.env" \
+  -f infrastructure/compose.yaml up -d --build --force-recreate backend
+```
+
+Routing and public Sentinel-2 thumbnails work without the Sentinel credentials
+file.
+
 ## Persistence
 
 The weather API still runs from fixtures without a database. Installation and
