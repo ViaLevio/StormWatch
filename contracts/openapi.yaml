@@ -22,6 +22,103 @@
         "title": "AlertPreferences",
         "type": "object"
       },
+      "CrashHistory": {
+        "additionalProperties": false,
+        "description": "How a trip's crash hotspots were found, so clients can describe them accurately.",
+        "properties": {
+          "cellMeters": {
+            "minimum": 1,
+            "title": "Cellmeters",
+            "type": "integer"
+          },
+          "corridorMeters": {
+            "minimum": 1,
+            "title": "Corridormeters",
+            "type": "integer"
+          },
+          "minimumAccidents": {
+            "minimum": 1,
+            "title": "Minimumaccidents",
+            "type": "integer"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "title": "Periodend",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "title": "Periodstart",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceMetadata"
+          }
+        },
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "corridorMeters",
+          "cellMeters",
+          "minimumAccidents",
+          "source"
+        ],
+        "title": "CrashHistory",
+        "type": "object"
+      },
+      "CrashHotspot": {
+        "additionalProperties": false,
+        "description": "A concentration of recorded accidents near a route. Context only, never an alert.",
+        "properties": {
+          "accidents": {
+            "minimum": 1,
+            "title": "Accidents",
+            "type": "integer"
+          },
+          "fatalities": {
+            "minimum": 0,
+            "title": "Fatalities",
+            "type": "integer"
+          },
+          "injuries": {
+            "minimum": 0,
+            "title": "Injuries",
+            "type": "integer"
+          },
+          "latestAt": {
+            "format": "date-time",
+            "title": "Latestat",
+            "type": "string"
+          },
+          "position": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              }
+            ],
+            "title": "Position",
+            "type": "array"
+          }
+        },
+        "required": [
+          "position",
+          "accidents",
+          "fatalities",
+          "injuries",
+          "latestAt"
+        ],
+        "title": "CrashHotspot",
+        "type": "object"
+      },
       "CurrentLocation": {
         "additionalProperties": false,
         "properties": {
@@ -1009,6 +1106,21 @@
             "title": "Arrivalat",
             "type": "string"
           },
+          "crashHotspots": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CrashHotspot"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crashhotspots"
+          },
           "distance": {
             "exclusiveMinimum": 0,
             "maximum": 5000000,
@@ -1358,6 +1470,17 @@
       "TripResult": {
         "additionalProperties": false,
         "properties": {
+          "crashHistory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrashHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/RouteResult"

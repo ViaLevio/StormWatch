@@ -274,6 +274,20 @@ See [database integration tests](backend/tests/integration/README.md) and the
 [persistence notes](infrastructure/postgres/README.md) for spatial behavior,
 retention, and rollback.
 
+### Road-crash history
+
+The trip planner adds the hotspots of the last two years of Ministry of the Interior
+road crashes (CC0 data) to each route, when the database holds them. Load them after the
+migration, and repeat the job daily:
+
+```sh
+uv run --project backend python -m stormwatch.ingestion.crash_history
+```
+
+The download takes about 90 seconds. Without a loaded database the trip response omits
+the history (`crashHistory` is `null`). See [the crash-history notes](docs/providers/mvr-crashes.md)
+for the data, the hotspot definition and its limits.
+
 ## Installation and provider status API
 
 Start the backend with `STORMWATCH_DATABASE_URL` set after applying migrations.

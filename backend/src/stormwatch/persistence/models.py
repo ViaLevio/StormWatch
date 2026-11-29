@@ -151,6 +151,34 @@ class WeatherLayerFrameRecord(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
+class RoadCrash(Base):
+    """One accident from the Ministry of the Interior open dataset. Replaced as a snapshot."""
+
+    __tablename__ = "road_crashes"
+    __table_args__ = (
+        CheckConstraint(
+            "fatalities >= 0 AND injuries >= 0 AND participants >= 0", name="ck_road_crashes_counts"
+        ),
+        Index("ix_road_crashes_position", "position", postgresql_using="gist"),
+        Index("ix_road_crashes_occurred_at", "occurred_at"),
+        Index("ix_road_crashes_ingestion_run_id", "ingestion_run_id"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    position: Mapped[WKBElement] = mapped_column(Geography("POINT", srid=4326, spatial_index=False))
+    fatalities: Mapped[int]
+    injuries: Mapped[int]
+    participants: Mapped[int]
+    crash_type: Mapped[str]
+    road_class: Mapped[str | None]
+    region: Mapped[str]
+    municipality: Mapped[str]
+    is_major: Mapped[bool]
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ingestion_run_id: Mapped[UUID]
+
+
 class ProviderIngestionRun(Base):
     __tablename__ = "provider_ingestion_runs"
     __table_args__ = (

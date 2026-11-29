@@ -46,12 +46,15 @@ async def fetch(
     timeout_seconds: float,
     max_bytes: int,
     now: datetime,
+    method: str = "GET",
+    json_body: object | None = None,
 ) -> Body:
     # Build the request independently of the client's default parameters, headers, and cookies.
     request = httpx.Request(
-        "GET",
+        method,
         url,
         params=dict(params),
+        json=json_body,
         headers={"Accept": accept, "Accept-Encoding": "identity"},
         extensions={"timeout": httpx.Timeout(timeout_seconds).as_dict()},
     )

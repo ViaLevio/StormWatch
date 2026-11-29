@@ -220,6 +220,27 @@ class SummaryResponse(Availability):
     hazards: HazardResponse
 
 
+class CrashHotspot(ContractModel):
+    """A concentration of recorded accidents near a route. Context only, never an alert."""
+
+    position: Position
+    accidents: Annotated[int, Field(ge=1)]
+    fatalities: Annotated[int, Field(ge=0)]
+    injuries: Annotated[int, Field(ge=0)]
+    latest_at: Timestamp
+
+
+class CrashHistory(ContractModel):
+    """How a trip's crash hotspots were found, so clients can describe them accurately."""
+
+    period_start: Timestamp
+    period_end: Timestamp
+    corridor_meters: Annotated[int, Field(ge=1)]
+    cell_meters: Annotated[int, Field(ge=1)]
+    minimum_accidents: Annotated[int, Field(ge=1)]
+    source: SourceMetadata
+
+
 class ErrorResponse(ContractModel):
     code: str
     message: str

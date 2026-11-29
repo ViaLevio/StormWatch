@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from stormwatch.api.errors import ApiError
 from stormwatch.providers.base import ProviderError
 from stormwatch.providers.valhalla import TripRequest, TripResult, Valhalla
+from stormwatch.services.crash_history import CrashHistoryService
 
 router = APIRouter(prefix="/routes", tags=["routes"])
 
@@ -23,6 +24,8 @@ async def plan_trip(trip: TripRequest, request: Request) -> TripResult:
     if service is None:
         raise ApiError(503, "ROUTING_DISABLED", "Route provider is not configured")
     try:
-        return await service.plan(trip)
+        result = await service.plan(trip)
     except ProviderError:
         raise ApiError(503, "ROUTING_UNAVAILABLE", "Route provider is unavailable") from None
+    history = cast(CrashHistoryService | None, getattr(request.app.state, "crash_history", None))
+    return await history.enrich(result) if history is not None else result
