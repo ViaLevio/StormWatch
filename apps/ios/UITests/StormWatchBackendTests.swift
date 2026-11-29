@@ -62,9 +62,9 @@ final class StormWatchBackendTests: XCTestCase {
         capture("StormWatch B5 Loopback XYZ", in: app)
 
         app.buttons["Previous frame"].tap()
-        let tileStatus = app.descendants(matching: .any).matching(identifier: "imagery-status").firstMatch
-        XCTAssertTrue(tileStatus.waitForExistence(timeout: 5))
-        XCTAssertTrue(tileStatus.label.contains("Imagery access expired"))
+        let expiredNotice = app.descendants(matching: .any).matching(identifier: "imagery-status")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Imagery access expired")).firstMatch
+        XCTAssertTrue(expiredNotice.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     private func setSummaryStatus(_ status: Int, at url: URL) async throws {

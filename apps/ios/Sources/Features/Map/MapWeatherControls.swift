@@ -41,6 +41,8 @@ struct MapWeatherFrameBar: View {
             }
             if let status {
                 Label(status, systemImage: "exclamationmark.circle")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(status))
                     .accessibilityIdentifier("imagery-status")
             }
             Text(frame.descriptor.source.attribution)
